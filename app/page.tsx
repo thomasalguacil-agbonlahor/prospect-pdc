@@ -166,6 +166,28 @@ export default function Home() {
             <article className="kpi-card"><div className="kpi-top"><span className="kpi-label">À vérifier dans les actes</span><span className="kpi-icon kpi-icon-amber"><Clock3 size={17} /></span></div><div className="kpi-value">{Object.values(details).filter((detail) => detail.auditors.length === 0).length}</div><div className="kpi-foot"><span>Absence dans la fiche ≠ absence de mandat</span></div></article>
           </section>
 
+          <section className="insight-grid" aria-label="Suivi des mandats">
+            <article className="panel activity-panel">
+              <div className="panel-heading"><div><h2>Mandats bientôt en fin</h2><p>Échéances confirmées dans les 12 prochains mois</p></div><span className="attention-count"><Clock3 size={14} /></span></div>
+              <div className="attention-list">
+                <div className="attention-item"><span className="attention-symbol amber"><Clock3 size={14} /></span><div className="attention-copy"><strong>Date de fin à confirmer</strong><span>La fiche Pappers seule ne suffit pas pour calculer l’échéance.</span></div></div>
+                <div className="attention-item"><span className="attention-symbol violet"><CircleHelp size={14} /></span><div className="attention-copy"><strong>Aucune échéance inventée</strong><span>Les mandats durent généralement 6 exercices, parfois 3 selon le cas.</span></div></div>
+                <div className="attention-item"><span className="attention-symbol green"><ShieldCheck size={14} /></span><div className="attention-copy"><strong>À confirmer dans l’acte</strong><span>Les dates vérifiées apparaîtront ici lorsqu’elles seront disponibles.</span></div></div>
+              </div>
+            </article>
+            <article className="panel activity-panel">
+              <div className="panel-heading"><div><h2>Entreprises à surveiller</h2><p>État des fiches importées</p></div><span className="attention-count">{companies.filter((item) => details[item.siren] === undefined || details[item.siren].auditors.length === 0).length.toString().padStart(2, "0")}</span></div>
+              <div className="attention-list">
+                {companies.slice(0, 4).map((item) => {
+                  const detail = details[item.siren];
+                  const status = detail === undefined ? "Fiche à consulter" : detail.auditors.length === 0 ? "CAC non trouvé · actes à vérifier" : "CAC identifié · fin à confirmer";
+                  return <div className="attention-item" key={item.siren}><span className={"attention-symbol " + (detail?.auditors.length ? "green" : "amber")}><CircleHelp size={14} /></span><div className="attention-copy"><strong>{item.name}</strong><span>{status}</span></div></div>;
+                })}
+                {companies.length === 0 && <div className="attention-item"><span className="attention-symbol violet"><CircleHelp size={14} /></span><div className="attention-copy"><strong>Aucune entreprise importée</strong><span>Actualise la liste pour commencer.</span></div></div>}
+              </div>
+            </article>
+          </section>
+
           <section className="panel table-panel" id="companies">
             <div className="table-heading">
               <div><div className="table-title-line"><h2>Liste Pappers · Montpellier</h2><span className="table-count">{filteredCompanies.length} résultat{filteredCompanies.length > 1 ? "s" : ""}</span></div><p>Chiffre d’affaires ≥ 10 M€ ou effectif ≥ 50 salariés · recherche actualisée à la demande</p></div>
