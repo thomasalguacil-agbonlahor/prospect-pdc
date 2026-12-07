@@ -26,6 +26,9 @@ type PappersCandidate = {
 type Auditor = { role: string; name: string | null; appointmentDate: string | null };
 type PappersDetail = { auditors: Auditor[] };
 type CacFilter = "all" | "found" | "missing" | "unchecked";
+type VerificationStatus = "to_verify" | "cac_confirmed" | "no_cac_found";
+type VerificationRecord = { status: VerificationStatus; endDate: string | null; source: string; verifiedAt: string | null };
+type PriorityFilter = "all" | "near" | "soon" | "unknown" | "past";
 
 const storageKey = "prospecte-pouya:pappers-montpellier:v1";
 
@@ -39,6 +42,12 @@ const buttonStyle = { border: 0, borderRadius: 8, padding: "10px 14px", backgrou
 export default function Home() {
   const [companies, setCompanies] = useState<PappersCandidate[]>([]);
   const [details, setDetails] = useState<Record<string, PappersDetail>>({});
+  const [verification, setVerification] = useState<Record<string, VerificationRecord>>({});
+  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
+  const [editingSiren, setEditingSiren] = useState<string | null>(null);
+  const [trackingStatus, setTrackingStatus] = useState<VerificationStatus>("to_verify");
+  const [trackingEndDate, setTrackingEndDate] = useState("");
+  const [trackingSource, setTrackingSource] = useState("");
   const [cacFilter, setCacFilter] = useState<CacFilter>("all");
   const [search, setSearch] = useState("");
   const [requestCost, setRequestCost] = useState<string | null>(null);
@@ -52,9 +61,10 @@ export default function Home() {
     try {
       const raw = window.localStorage.getItem(storageKey);
       if (raw) {
-        const saved = JSON.parse(raw) as { companies?: PappersCandidate[]; details?: Record<string, PappersDetail>; requestCost?: string | null; lastUpdated?: string | null };
+        const saved = JSON.parse(raw) as { companies?: PappersCandidate[]; details?: Record<string, PappersDetail>; verification?: Record<string, VerificationRecord>; requestCost?: string | null; lastUpdated?: string | null };
         if (Array.isArray(saved.companies)) setCompanies(saved.companies.map((item) => ({ ...item, accessTicket: isTicketActive(item.accessTicket ?? "") ? item.accessTicket : "" })));
         if (saved.details && typeof saved.details === "object") setDetails(saved.details);
+        if (saved.verification && typeof saved.verification === "object") setVerification(saved.verification);
         if (typeof saved.requestCost === "string" || saved.requestCost === null) setRequestCost(saved.requestCost);
         if (typeof saved.lastUpdated === "string" || saved.lastUpdated === null) setLastUpdated(saved.lastUpdated);
       }
@@ -67,11 +77,11 @@ export default function Home() {
   useEffect(() => {
     if (!storageReady) return;
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify({ companies, details, requestCost, lastUpdated }));
+      window.localStorage.setItem(storageKey, JSON.stringify({ companies, details, verification, requestCost, lastUpdated }));
     } catch {
       setError("Le navigateur n’a pas pu enregistrer les résultats localement.");
     }
-  }, [storageReady, companies, details, requestCost, lastUpdated]);
+  }, [storageReady, companies, details, verification, requestCost, lastUpdated]);
 
   async function refreshCompanies() {
     setRefreshing(true);
@@ -85,8 +95,11 @@ export default function Home() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "La mise à jour des entreprises a échoué.");
-      setCompanies(result.companies ?? []);
-      setDetails({});
+      const refreshedCompanies = result.companies ?? [];
+      const refreshedSirens = new Set(refreshedCompanies.map((item: PappersCandidate) => item.siren));
+      setCompanies(refreshedCompanies);
+      setDetails((previous) => Object.fromEntries(Object.entries(previous).filter(([siren]) => refreshedSirens.has(siren))));
+      setVerification((previous) => Object.fromEntries(Object.entries(previous).filter(([siren]) => refreshedSirens.has(siren))));
       setCacFilter("all");
       setRequestCost(result.requestCost ?? null);
       setLastUpdated(new Date().toISOString());
@@ -139,6 +152,8 @@ export default function Home() {
     window.localStorage.removeItem(storageKey);
     setCompanies([]);
     setDetails({});
+    setVerification({});
+    setEditingSiren(null);
     setRequestCost(null);
     setLastUpdated(null);
     setCacFilter("all");
