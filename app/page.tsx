@@ -327,22 +327,54 @@ export default function Home() {
             </div>
             <div className="filter-toolbar">
               <label className="table-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Entreprise, SIREN, ville…" /></label>
-              <div className="status-filter"><Filter size={14} /><select aria-label="Filtrer selon les CAC" value={cacFilter} onChange={(event) => setCacFilter(event.target.value as CacFilter)}><option value="all">Tous les résultats</option><option value="found">CAC indiqué dans la fiche</option><option value="missing">CAC non trouvé dans la fiche</option><option value="unchecked">Fiche non consultée</option></select><ChevronDown size={13} /></div>
+              <div className="status-filter"><Filter size={14} /><select aria-label="Filtrer selon les CAC" value={cacFilter} onChange={(event) => setCacFilter(event.target.value as CacFilter)}><option value="all">Tous les résultats CAC</option><option value="found">CAC indiqué / confirmé</option><option value="missing">CAC à vérifier</option><option value="unchecked">Fiche non consultée</option></select><ChevronDown size={13} /></div>
+              <div className="status-filter"><Clock3 size={14} /><select aria-label="Filtrer par échéance" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value as PriorityFilter)}><option value="all">Toutes les échéances</option><option value="near">Proche · moins de 6 mois</option><option value="soon">À anticiper · 6 à 12 mois</option><option value="unknown">Date à confirmer</option><option value="past">Date passée · à vérifier</option><option value="later">Plus de 12 mois</option></select><ChevronDown size={13} /></div>
               <span className="result-hint">Recherche ≤ 0,6 crédit · Fiche 1 crédit</span>
             </div>
             {error && <p role="alert" style={{ margin: "12px 17px", color: "#a33131", background: "#fff1f0", border: "1px solid #f1c9c6", padding: 10, borderRadius: 6 }}>{error}</p>}
             {lastUpdated && <p style={{ margin: "10px 17px", color: "#87979d", fontSize: 9 }}>Dernière actualisation : {new Date(lastUpdated).toLocaleString("fr-FR")}{requestCost ? " · " + Number(requestCost).toFixed(1) + " crédit(s)" : ""}.</p>}
-            <div className="table-scroll"><table><thead><tr><th>ENTREPRISE</th><th>VILLE</th><th>CAC DANS LA FICHE</th><th>DATE INDIQUÉE</th><th>SOURCE</th><th><span className="sr-only">Action</span></th></tr></thead><tbody>
+            <div className="table-scroll"><table><thead><tr><th>ENTREPRISE</th><th>VILLE</th><th>CAC TROUVÉ</th><th>DATE NOMINATION</th><th>ÉCHÉANCE / PRIORITÉ</th><th>SOURCE</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
               {filteredCompanies.map((item, index) => {
                 const detail = details[item.siren];
                 const auditors = detail?.auditors ?? [];
-                const cacText = detail ? auditors.length ? auditors.map((auditor) => auditor.name ?? auditor.role).join(", ") : "Non trouvé dans la fiche" : "Fiche non consultée";
+                const record = verification[item.siren];
+                const cacText = auditors.length ? auditors.map((auditor) => auditor.name ?? auditor.role).join(", ")
+                  : record?.status === "cac_confirmed" ? "CAC confirmé dans l’acte"
+                  : record?.status === "no_cac_found" ? "Acte contrôlé · aucun CAC trouvé"
+                  : detail ? "Non trouvé dans la fiche" : "Fiche non consultée";
                 const appointment = auditors.map((auditor) => auditor.appointmentDate).filter(Boolean).join(", ") || "—";
-                return <tr key={item.siren}><td><div className="company-cell"><div className={"company-avatar company-avatar-" + (index % 5)}>{item.name.slice(-2)}</div><div className="company-copy"><strong>{item.name}</strong><span>SIREN {item.siren} · {item.legalForm ?? "Forme juridique non renseignée"}</span></div></div></td><td>{item.postalCode ?? ""} {item.city ?? ""}</td><td><span className={detail && auditors.length ? "cac-name" : "cac-pending"}>{cacText}</span></td><td><span className={appointment === "—" ? "date-pending" : "date-cell"}>{appointment}</span></td><td><span className="source-note">Pappers</span></td><td><button className="button button-secondary button-compact" onClick={() => loadCompanyDetail(item)} disabled={loadingSiren === item.siren || !isTicketActive(item.accessTicket)}>{loadingSiren === item.siren ? "Chargement…" : !isTicketActive(item.accessTicket) ? "Actualiser la liste d’abord" : detail ? "Actualiser fiche · 1 crédit" : "Voir fiche · 1 crédit"}</button></td></tr>;
+                const endDate = record?.endDate ? new Date(record.endDate + "T00:00:00").toLocaleDateString("fr-FR") : "—";
+                const category = expiryCategory(item.siren);
+                return <tr key={item.siren}>
+                  <td><div className="company-cell"><div className={"company-avatar company-avatar-" + (index % 5)}>{item.name.slice(-2)}</div><div className="company-copy"><strong>{item.name}</strong><span>SIREN {item.siren} · {item.legalForm ?? "Forme juridique non renseignée"}</span></div></div></td>
+                  <td>{item.postalCode ?? ""} {item.city ?? ""}</td>
+                  <td><span className={auditors.length || record?.status === "cac_confirmed" ? "cac-name" : "cac-pending"}>{cacText}</span></td>
+                  <td><span className={appointment === "—" ? "date-pending" : "date-cell"}>{appointment}</span></td>
+                  <td><span className={category === "near" ? "status-badge status-soon" : category === "soon" ? "status-badge status-review" : "date-pending"}>{endDate === "—" ? expiryLabel(item.siren) : endDate + " · " + expiryLabel(item.siren)}</span></td>
+                  <td><span className="source-note">{record?.source || "Pappers"}{record?.verifiedAt ? " · vérifié " + new Date(record.verifiedAt).toLocaleDateString("fr-FR") : ""}</span></td>
+                  <td><div style={{ display: "grid", gap: 5, justifyItems: "end" }}><button className="button button-secondary button-compact" onClick={() => loadCompanyDetail(item)} disabled={loadingSiren === item.siren || !isTicketActive(item.accessTicket)}>{loadingSiren === item.siren ? "Chargement…" : !isTicketActive(item.accessTicket) ? "Actualiser la liste d’abord" : detail ? "Actualiser fiche · 1 crédit" : "Voir fiche · 1 crédit"}</button><button className="button button-secondary button-compact" onClick={() => openTracking(item)}>Gérer le suivi</button></div></td>
+                </tr>;
               })}
-              {companies.length === 0 && <tr><td className="empty-row" colSpan={6}>Clique sur « Actualiser les entreprises » pour importer jusqu’à 5 candidates de Montpellier.</td></tr>}
-              {companies.length > 0 && filteredCompanies.length === 0 && <tr><td className="empty-row" colSpan={6}>Aucune entreprise ne correspond à ce filtre.</td></tr>}
+              {companies.length === 0 && <tr><td className="empty-row" colSpan={7}>Clique sur « Actualiser les entreprises » pour importer jusqu’à 5 candidates de Montpellier.</td></tr>}
+              {companies.length > 0 && filteredCompanies.length === 0 && <tr><td className="empty-row" colSpan={7}>Aucune entreprise ne correspond à ces filtres.</td></tr>}
             </tbody></table></div>
+            {editingSiren && <section className="panel" style={{ margin: "16px 17px", padding: 18 }}>
+              <form onSubmit={saveTracking} style={{ display: "grid", gap: 12, maxWidth: 720 }}>
+                <div><h2 style={{ color: "#264355", fontFamily: "Manrope, sans-serif", fontSize: 14 }}>Suivi du mandat · {companies.find((item) => item.siren === editingSiren)?.name}</h2><p style={{ marginTop: 5, color: "#84939c", fontSize: 10 }}>Renseigne ces champs après consultation de l’acte officiel. La date de nomination seule ne suffit pas pour calculer la fin.</p></div>
+                <label style={{ display: "grid", gap: 5, color: "#536873", fontSize: 10 }}>Vérification
+                  <select value={trackingStatus} onChange={(event) => setTrackingStatus(event.target.value as VerificationStatus)} style={{ border: "1px solid #e2e8e9", borderRadius: 6, padding: 9, background: "#fff" }}>
+                    <option value="to_verify">À vérifier</option><option value="cac_confirmed">CAC confirmé dans l’acte</option><option value="no_cac_found">Acte vérifié · aucun CAC trouvé</option>
+                  </select>
+                </label>
+                <label style={{ display: "grid", gap: 5, color: "#536873", fontSize: 10 }}>Date de fin indiquée dans l’acte (facultatif si elle n’est pas précisée)
+                  <input type="date" value={trackingEndDate} onChange={(event) => setTrackingEndDate(event.target.value)} style={{ border: "1px solid #e2e8e9", borderRadius: 6, padding: 9, background: "#fff" }} />
+                </label>
+                <label style={{ display: "grid", gap: 5, color: "#536873", fontSize: 10 }}>Référence / source de vérification {trackingStatus !== "to_verify" ? "(obligatoire)" : ""}
+                  <input value={trackingSource} onChange={(event) => setTrackingSource(event.target.value)} placeholder="Ex. procès-verbal d’AG du 15/06/2024" style={{ border: "1px solid #e2e8e9", borderRadius: 6, padding: 9, background: "#fff" }} />
+                </label>
+                <div style={{ display: "flex", gap: 8 }}><button className="button button-primary" type="submit">Enregistrer le suivi</button><button className="button button-secondary" type="button" onClick={() => setEditingSiren(null)}>Annuler</button></div>
+              </form>
+            </section>}
             <div className="table-footer"><span>{lastUpdated ? "Résultats et fiches conservés dans ce navigateur. " : "Les données apparaîtront ici après la première recherche. "}Une fiche sans CAC identifié ne prouve pas l’absence de mandat.</span><button onClick={clearSavedData} disabled={companies.length === 0} style={{ border: 0, background: "transparent", color: "#71838a", cursor: companies.length ? "pointer" : "default", fontSize: 9 }}>Effacer les données enregistrées</button></div>
           </section>
           <footer className="page-footer"><span><ShieldCheck size={14} /> Les informations de mandat doivent être vérifiées à partir de leur source.</span><span>Prospecte Pouya</span></footer>
