@@ -336,11 +336,28 @@ export default function Home() {
                   const names = auditors.map((auditor) => auditor.name ?? auditor.role).join(", ") || "CAC confirmé dans l’acte";
                   const dates = [...new Set(auditors.map((auditor) => auditor.appointmentDate).filter((value): value is string => Boolean(value)))].map(formatLongDate).join(", ");
                   const record = verification[item.siren];
-                  return <div className="attention-item" key={item.siren}><span className="attention-symbol green"><Check size={14} /></span><div className="attention-copy"><strong>{item.name}</strong><span>{names}{dates ? " · nomination indiquée : " + dates : ""}</span><span>Priorité de contact : {contactPriority(item.siren)}</span></div><span style={{ flex: "none", color: "#536873", fontSize: 10, fontWeight: 700, textAlign: "right" }}>{endDateInfo(item.siren).date ? (endDateInfo(item.siren).verified ? "Fin confirmée · " : "Fin estimée · ") + formatLongDate(endDateInfo(item.siren).date!) : "Date à confirmer"}</span></div>;
+                  const info = endDateInfo(item.siren);
+                  const category = info.date ? categoryForDate(info.date) : "unknown";
+                  const priority = !info.date ? "Date à compléter" : !info.verified ? "Estimation à vérifier"
+                    : category === "past" ? "Échéance passée · à vérifier"
+                    : category === "near" ? "Échéance proche"
+                    : category === "soon" ? "À anticiper"
+                    : "À plus de 12 mois";
+                  return <div className="cac-summary-item" key={item.siren}>
+                    <span className="cac-summary-symbol"><Check size={15} /></span>
+                    <div className="cac-summary-copy">
+                      <div className="cac-summary-title"><strong>{item.name}</strong><span className={info.verified ? "cac-priority-pill confirmed" : "cac-priority-pill"}>{priority}</span></div>
+                      <div className="cac-summary-meta"><span>{names}</span>{dates && <span>Nomination · {dates}</span>}</div>
+                    </div>
+                    <div className={info.verified ? "cac-date-card confirmed" : "cac-date-card"}>
+                      <span>{info.date ? info.verified ? "FIN CONFIRMÉE" : "FIN ESTIMÉE" : "ÉCHÉANCE"}</span>
+                      <strong>{info.date ? formatLongDate(info.date) : "À compléter"}</strong>
+                    </div>
+                  </div>;
                 })}
                 {companiesWithCac.length === 0 && <div className="attention-item"><span className="attention-symbol green"><Check size={14} /></span><div className="attention-copy"><strong>Aucun CAC chargé pour l’instant</strong><span>Consulte une fiche Pappers pour alimenter cet encart.</span></div></div>}
               </div>
-              <div className="activity-footer"><span>La date estimée part de la nomination Pappers + 6 ans ; ce n’est qu’un repère calendaire. Confirme la durée et l’échéance dans l’acte (un mandat peut aussi être limité à 3 exercices).</span></div>
+              <div className="activity-footer"><span>Les fins estimées ajoutent 6 ans à la date de nomination Pappers. Vérifie la durée exacte et l’échéance dans l’acte officiel.</span></div>
             </article>
             <article className="panel activity-panel">
               <div className="panel-heading"><div><h2>CAC absent / à vérifier</h2><p>Fiche non consultée, ou CAC non trouvé dans Pappers</p></div><span className="attention-count">{companiesToCheck.length.toString().padStart(2, "0")}</span></div>
