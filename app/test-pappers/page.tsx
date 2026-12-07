@@ -22,7 +22,6 @@ const inputStyle = { width: "100%", boxSizing: "border-box" as const, padding: "
 const buttonStyle = { border: 0, borderRadius: 10, padding: "12px 16px", background: "#1d4f91", color: "#fff", fontWeight: 700, fontSize: 14, cursor: "pointer" };
 
 export default function PappersTestPage() {
-  const [accessCode, setAccessCode] = useState("");
   const [companies, setCompanies] = useState<ListedCompany[]>([]);
   const [company, setCompany] = useState<CompanyDetail | null>(null);
   const [searchCost, setSearchCost] = useState<string | null>(null);
@@ -42,7 +41,6 @@ export default function PappersTestPage() {
       const response = await fetch("/api/pappers/recherche-sommieres", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accessCode }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "La recherche a échoué.");
@@ -64,7 +62,7 @@ export default function PappersTestPage() {
       const response = await fetch("/api/pappers/entreprise", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ siren, accessCode }),
+        body: JSON.stringify({ siren }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "La fiche n’a pas pu être récupérée.");
@@ -84,12 +82,8 @@ export default function PappersTestPage() {
         <div style={{ background: "#fff", border: "1px solid #e1e7ef", borderRadius: 18, padding: 32, marginTop: 18, boxShadow: "0 12px 36px rgba(20,40,70,.06)" }}>
           <div style={{ color: "#52749a", fontSize: 12, fontWeight: 700, letterSpacing: ".12em" }}>TEST LIMITÉ · PAPPERS</div>
           <h1 style={{ fontSize: 30, margin: "10px 0 8px" }}>Entreprises à Sommières</h1>
-          <p style={{ color: "#65748b", lineHeight: 1.6, marginTop: 0 }}>Recherche par code postal <strong>30250</strong>, sur le siège social, avec un maximum de 5 résultats. Elle peut coûter jusqu’à 0,5 crédit au total. Une fiche détaillée coûte généralement 1 crédit et ne sera chargée que si tu la demandes.</p>
+          <p style={{ color: "#65748b", lineHeight: 1.6, marginTop: 0 }}>Recherche par code postal <strong>30250</strong>, sur le siège social, avec un maximum de 5 résultats. Elle peut coûter jusqu’à 0,5 crédit. Une fiche détaillée coûte généralement 1 crédit et ne sera chargée que si tu la demandes.</p>
           <form onSubmit={searchVillage} style={{ display: "grid", gap: 16, marginTop: 24 }}>
-            <label style={{ display: "grid", gap: 7, fontSize: 14, fontWeight: 600 }}>
-              Code d’accès
-              <input type="password" autoComplete="off" required value={accessCode} onChange={(event) => setAccessCode(event.target.value)} placeholder="Code défini dans PAPPERS_ACCESS_CODE sur Vercel" style={inputStyle} />
-            </label>
             <button disabled={loading} type="submit" style={{ ...buttonStyle, background: loading ? "#8da2bd" : "#1d4f91", cursor: loading ? "wait" : "pointer" }}>
               {loading ? "Recherche en cours…" : "Rechercher 5 entreprises maximum"}
             </button>
@@ -122,7 +116,7 @@ export default function PappersTestPage() {
             </ul> : <p style={{ color: "#65748b" }}>Aucun CAC n’a été identifié dans les représentants renvoyés. Sa nomination ou sa date peut apparaître dans un acte déposé ; la fiche seule ne suffit pas toujours.</p>}
             <p style={{ fontSize: 12, color: "#7b8797", marginTop: 18 }}>Source : Pappers. Vérifier la date et la durée du mandat dans l’acte officiel avant de prospecter.</p>
           </article>}
-          <p style={{ fontSize: 12, color: "#7b8797", marginTop: 26 }}>La clé Pappers et le code d’accès sont utilisés uniquement côté serveur. Aucun document n’est téléchargé pendant ce test.</p>
+          <p style={{ fontSize: 12, color: "#7b8797", marginTop: 26 }}>La recherche est limitée à 5 résultats. Les détails sont chargés uniquement à ta demande. Aucun document n’est téléchargé pendant ce test.</p>
         </div>
       </section>
     </main>
