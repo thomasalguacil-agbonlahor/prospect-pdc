@@ -300,7 +300,7 @@ export default function Home() {
                   const names = auditors.map((auditor) => auditor.name ?? auditor.role).join(", ") || "CAC confirmé dans l’acte";
                   const dates = auditors.map((auditor) => auditor.appointmentDate).filter(Boolean).join(", ");
                   const record = verification[item.siren];
-                  return <div className="attention-item" key={item.siren}><span className="attention-symbol green"><Check size={14} /></span><div className="attention-copy"><strong>{item.name}</strong><span>{names}{dates ? " · nomination indiquée : " + dates : ""}</span><span>{record?.endDate ? expiryLabel(item.siren) + " · fin " + new Date(record.endDate + "T00:00:00").toLocaleDateString("fr-FR") : "Date de fin à confirmer"}</span></div><button className="row-action" aria-label={"Gérer le suivi de " + item.name} onClick={() => openTracking(item)}><Clock3 size={14} /></button></div>;
+                  return <div className="attention-item" key={item.siren}><span className="attention-symbol green"><Check size={14} /></span><div className="attention-copy"><strong>{item.name}</strong><span>{names}{dates ? " · nomination indiquée : " + dates : ""}</span><span>{record?.status === "cac_confirmed" && record.endDate ? expiryLabel(item.siren) + " · fin " + new Date(record.endDate + "T00:00:00").toLocaleDateString("fr-FR") : "Priorité de contact : date à confirmer"}</span></div><button className="row-action" aria-label={"Gérer le suivi de " + item.name} onClick={() => openTracking(item)}><Clock3 size={14} /></button></div>;
                 })}
                 {companiesWithCac.length === 0 && <div className="attention-item"><span className="attention-symbol green"><Check size={14} /></span><div className="attention-copy"><strong>Aucun CAC chargé pour l’instant</strong><span>Consulte une fiche Pappers pour alimenter cet encart.</span></div></div>}
               </div>
@@ -359,23 +359,25 @@ export default function Home() {
               {companies.length === 0 && <tr><td className="empty-row" colSpan={7}>Clique sur « Actualiser les entreprises » pour importer jusqu’à 5 candidates de Montpellier.</td></tr>}
               {companies.length > 0 && filteredCompanies.length === 0 && <tr><td className="empty-row" colSpan={7}>Aucune entreprise ne correspond à ces filtres.</td></tr>}
             </tbody></table></div>
-            {editingSiren && <section className="panel" style={{ margin: "16px 17px", padding: 18 }}>
-              <form onSubmit={saveTracking} style={{ display: "grid", gap: 12, maxWidth: 720 }}>
-                <div><h2 style={{ color: "#264355", fontFamily: "Manrope, sans-serif", fontSize: 14 }}>Suivi du mandat · {companies.find((item) => item.siren === editingSiren)?.name}</h2><p style={{ marginTop: 5, color: "#84939c", fontSize: 10 }}>Renseigne ces champs après consultation de l’acte officiel. La date de nomination seule ne suffit pas pour calculer la fin.</p></div>
-                <label style={{ display: "grid", gap: 5, color: "#536873", fontSize: 10 }}>Vérification
-                  <select value={trackingStatus} onChange={(event) => setTrackingStatus(event.target.value as VerificationStatus)} style={{ border: "1px solid #e2e8e9", borderRadius: 6, padding: 9, background: "#fff" }}>
-                    <option value="to_verify">À vérifier</option><option value="cac_confirmed">CAC confirmé dans l’acte</option><option value="no_cac_found">Acte vérifié · aucun CAC trouvé</option>
-                  </select>
-                </label>
-                <label style={{ display: "grid", gap: 5, color: "#536873", fontSize: 10 }}>Date de fin indiquée dans l’acte (facultatif si elle n’est pas précisée)
-                  <input type="date" value={trackingEndDate} onChange={(event) => setTrackingEndDate(event.target.value)} style={{ border: "1px solid #e2e8e9", borderRadius: 6, padding: 9, background: "#fff" }} />
-                </label>
-                <label style={{ display: "grid", gap: 5, color: "#536873", fontSize: 10 }}>Référence / source de vérification {trackingStatus !== "to_verify" ? "(obligatoire)" : ""}
-                  <input value={trackingSource} onChange={(event) => setTrackingSource(event.target.value)} placeholder="Ex. procès-verbal d’AG du 15/06/2024" style={{ border: "1px solid #e2e8e9", borderRadius: 6, padding: 9, background: "#fff" }} />
-                </label>
-                <div style={{ display: "flex", gap: 8 }}><button className="button button-primary" type="submit">Enregistrer le suivi</button><button className="button button-secondary" type="button" onClick={() => setEditingSiren(null)}>Annuler</button></div>
-              </form>
-            </section>}
+            {editingSiren && <div role="presentation" onClick={() => setEditingSiren(null)} style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(13, 30, 40, .48)", display: "flex", alignItems: "center", justifyContent: "center", padding: 18 }}>
+              <section role="dialog" aria-modal="true" aria-labelledby="tracking-dialog-title" onClick={(event) => event.stopPropagation()} className="panel" style={{ width: "min(640px, 100%)", maxHeight: "90vh", overflowY: "auto", padding: 22, boxShadow: "0 24px 80px rgba(13,30,40,.25)" }}>
+                <form onSubmit={saveTracking} style={{ display: "grid", gap: 12 }}>
+                  <div><h2 id="tracking-dialog-title" style={{ color: "#264355", fontFamily: "Manrope, sans-serif", fontSize: 16 }}>Suivi du mandat · {companies.find((item) => item.siren === editingSiren)?.name}</h2><p style={{ marginTop: 5, color: "#84939c", fontSize: 10 }}>Renseigne ces champs après consultation de l’acte officiel. La date de nomination seule ne suffit pas pour calculer la fin.</p></div>
+                  <label style={{ display: "grid", gap: 5, color: "#536873", fontSize: 10 }}>Vérification
+                    <select value={trackingStatus} onChange={(event) => setTrackingStatus(event.target.value as VerificationStatus)} style={{ border: "1px solid #e2e8e9", borderRadius: 6, padding: 9, background: "#fff" }}>
+                      <option value="to_verify">À vérifier</option><option value="cac_confirmed">CAC confirmé dans l’acte</option><option value="no_cac_found">Acte vérifié · aucun CAC trouvé</option>
+                    </select>
+                  </label>
+                  <label style={{ display: "grid", gap: 5, color: "#536873", fontSize: 10 }}>Date de fin indiquée dans l’acte (facultatif si elle n’est pas précisée)
+                    <input type="date" value={trackingEndDate} onChange={(event) => setTrackingEndDate(event.target.value)} style={{ border: "1px solid #e2e8e9", borderRadius: 6, padding: 9, background: "#fff" }} />
+                  </label>
+                  <label style={{ display: "grid", gap: 5, color: "#536873", fontSize: 10 }}>Référence / source de vérification {trackingStatus !== "to_verify" ? "(obligatoire)" : ""}
+                    <input value={trackingSource} onChange={(event) => setTrackingSource(event.target.value)} placeholder="Ex. procès-verbal d’AG du 15/06/2024" style={{ border: "1px solid #e2e8e9", borderRadius: 6, padding: 9, background: "#fff" }} />
+                  </label>
+                  <div style={{ display: "flex", gap: 8 }}><button className="button button-primary" type="submit">Enregistrer le suivi</button><button className="button button-secondary" type="button" onClick={() => setEditingSiren(null)}>Annuler</button></div>
+                </form>
+              </section>
+            </div>}
             <div className="table-footer"><span>{lastUpdated ? "Résultats et fiches conservés dans ce navigateur. " : "Les données apparaîtront ici après la première recherche. "}Une fiche sans CAC identifié ne prouve pas l’absence de mandat.</span><button onClick={clearSavedData} disabled={companies.length === 0} style={{ border: 0, background: "transparent", color: "#71838a", cursor: companies.length ? "pointer" : "default", fontSize: 9 }}>Effacer les données enregistrées</button></div>
           </section>
           <footer className="page-footer"><span><ShieldCheck size={14} /> Les informations de mandat doivent être vérifiées à partir de leur source.</span><span>Prospecte Pouya</span></footer>
