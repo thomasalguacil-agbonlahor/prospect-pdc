@@ -40,7 +40,8 @@ export async function POST(request: Request) {
   const representatives = Array.isArray(data.representants) ? data.representants : [];
   const acts = Array.isArray(data.depots_actes) ? data.depots_actes.filter((entry): entry is RecordValue => typeof entry === "object" && entry !== null).map((act) => {
     const nestedActs = Array.isArray(act.actes) ? act.actes.filter((entry): entry is RecordValue => typeof entry === "object" && entry !== null) : [];
-    const title = getText(act, ["type", "libelle", "type_acte", "nom_document", "intitule", "description"]) ?? nestedActs.map((entry) => getText(entry, ["type", "libelle", "type_acte", "intitule"])).filter(Boolean).join(" · ") || "Acte déposé";
+    const nestedTitle = nestedActs.map((entry) => getText(entry, ["type", "libelle", "type_acte", "intitule"])).filter(Boolean).join(" · ");
+    const title = getText(act, ["type", "libelle", "type_acte", "nom_document", "intitule", "description"]) ?? (nestedTitle || "Acte déposé");
     const date = getText(act, ["date_depot", "date_depot_document", "date_acte"]);
     const token = getText(act, ["token"]);
     return { title, date, token };
