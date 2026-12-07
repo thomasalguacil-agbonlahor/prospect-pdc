@@ -34,7 +34,7 @@ const storageKey = "prospecte-pouya:pappers-montpellier:v1";
 
 function formatLongDate(value: string) {
   const normalized = value.slice(0, 10);
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(normalized)) return value;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized)) return value;
   const [year, month, day] = normalized.split("-").map(Number);
   return new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, day)));
 }
@@ -155,7 +155,7 @@ export default function Home() {
   }
 
   function estimatedEndDate(siren: string): string | null {
-    const appointmentDates = [...new Set((details[siren]?.auditors ?? []).map((auditor) => auditor.appointmentDate).filter((value): value is string => Boolean(value && /^\\d{4}-\\d{2}-\\d{2}/.test(value))))];
+    const appointmentDates = [...new Set((details[siren]?.auditors ?? []).map((auditor) => auditor.appointmentDate).filter((value): value is string => Boolean(value && /^\d{4}-\d{2}-\d{2}/.test(value))))];
     const estimates = appointmentDates.map((value) => {
       const [year, month, day] = value.slice(0, 10).split("-").map(Number);
       return new Date(Date.UTC(year + 6, month - 1, day)).toISOString().slice(0, 10);
@@ -336,11 +336,11 @@ export default function Home() {
                   const names = auditors.map((auditor) => auditor.name ?? auditor.role).join(", ") || "CAC confirmé dans l’acte";
                   const dates = [...new Set(auditors.map((auditor) => auditor.appointmentDate).filter((value): value is string => Boolean(value)))].map(formatLongDate).join(", ");
                   const record = verification[item.siren];
-                  return <div className="attention-item" key={item.siren}><span className="attention-symbol green"><Check size={14} /></span><div className="attention-copy"><strong>{item.name}</strong><span>{names}{dates ? " · nomination indiquée : " + dates : ""}</span><span>{endDateInfo(item.siren).date ? "Priorité de contact : " + contactPriority(item.siren) + " · fin " + (endDateInfo(item.siren).verified ? "" : "estimée ") + formatLongDate(endDateInfo(item.siren).date!) : "Priorité de contact : date à confirmer"}</span></div><button className="row-action" aria-label={"Gérer le suivi de " + item.name} onClick={() => openTracking(item)}><Clock3 size={14} /></button></div>;
+                  return <div className="attention-item" key={item.siren}><span className="attention-symbol green"><Check size={14} /></span><div className="attention-copy"><strong>{item.name}</strong><span>{names}{dates ? " · nomination indiquée : " + dates : ""}</span><span>{endDateInfo(item.siren).date ? "Priorité de contact : " + contactPriority(item.siren) + " · fin " + (endDateInfo(item.siren).verified ? "" : "estimée ") + formatLongDate(endDateInfo(item.siren).date!) : "Priorité de contact : date à confirmer"}</span></div><button className="button button-secondary button-compact" onClick={() => openTracking(item)}>{record?.status === "cac_confirmed" && record.endDate ? "Modifier le suivi" : "Renseigner l’échéance"}</button></div>;
                 })}
                 {companiesWithCac.length === 0 && <div className="attention-item"><span className="attention-symbol green"><Check size={14} /></span><div className="attention-copy"><strong>Aucun CAC chargé pour l’instant</strong><span>Consulte une fiche Pappers pour alimenter cet encart.</span></div></div>}
               </div>
-              <div className="activity-footer"><span>Présence indiquée dans Pappers ; mandat actif et échéance à confirmer dans un acte.</span></div>
+              <div className="activity-footer"><span>La date estimée part de la nomination Pappers + 6 ans ; ce n’est qu’un repère calendaire. Confirme la durée et l’échéance dans l’acte (un mandat peut aussi être limité à 3 exercices).</span></div>
             </article>
             <article className="panel activity-panel">
               <div className="panel-heading"><div><h2>CAC absent / à vérifier</h2><p>Fiche non consultée, ou CAC non trouvé dans Pappers</p></div><span className="attention-count">{companiesToCheck.length.toString().padStart(2, "0")}</span></div>
@@ -379,7 +379,7 @@ export default function Home() {
                   : record?.status === "cac_confirmed" ? "CAC confirmé dans l’acte"
                   : record?.status === "no_cac_found" ? "Acte contrôlé · aucun CAC trouvé"
                   : detail ? "Non trouvé dans la fiche" : "Fiche non consultée";
-                const appointment = auditors.map((auditor) => auditor.appointmentDate).filter(Boolean).join(", ") || "—";
+                const appointment = [...new Set(auditors.map((auditor) => auditor.appointmentDate).filter((value): value is string => Boolean(value)))].map(formatLongDate).join(", ") || "—";
                 const info = endDateInfo(item.siren);
                 const endDate = info.date ? formatLongDate(info.date) : "—";
                 const category = expiryCategory(item.siren);
@@ -389,7 +389,7 @@ export default function Home() {
                   <td><span className={auditors.length || record?.status === "cac_confirmed" ? "cac-name" : "cac-pending"}>{cacText}</span></td>
                   <td><span className={appointment === "—" ? "date-pending" : "date-cell"}>{appointment}</span></td>
                   <td><span className={category === "near" ? "status-badge status-soon" : category === "soon" ? "status-badge status-review" : info.date ? "status-badge status-review" : "date-pending"}>{endDate === "—" ? expiryLabel(item.siren) : (info.verified ? endDate : "Estimée " + endDate) + " · " + expiryLabel(item.siren)}</span></td>
-                  <td><span className="source-note">{record?.source || "Pappers"}{record?.verifiedAt ? " · vérifié " + new Date(record.verifiedAt).toLocaleDateString("fr-FR") : ""}</span></td>
+                  <td><span className="source-note">{record?.source || "Pappers"}{record?.verifiedAt ? " · vérifié " + formatLongDate(record.verifiedAt) : ""}</span></td>
                   <td><div style={{ display: "grid", gap: 5, justifyItems: "end" }}><button className="button button-secondary button-compact" onClick={() => loadCompanyDetail(item)} disabled={loadingSiren === item.siren || !isTicketActive(item.accessTicket)}>{loadingSiren === item.siren ? "Chargement…" : !isTicketActive(item.accessTicket) ? "Actualiser la liste d’abord" : detail ? "Actualiser fiche · 1 crédit" : "Voir fiche · 1 crédit"}</button><button className="button button-secondary button-compact" onClick={() => openTracking(item)}>Gérer le suivi</button></div></td>
                 </tr>;
               })}
