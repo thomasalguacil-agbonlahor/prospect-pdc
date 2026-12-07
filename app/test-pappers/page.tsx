@@ -8,6 +8,7 @@ type ListedCompany = {
   legalForm: string | null;
   postalCode: string | null;
   city: string | null;
+  accessTicket: string;
 };
 type MatchingDocument = { title: string; date: string | null; token: string | null };
 type CompanyDetail = {
@@ -26,6 +27,7 @@ const buttonStyle = { border: 0, borderRadius: 10, padding: "12px 16px", backgro
 export default function PappersTestPage() {
   const [companies, setCompanies] = useState<ListedCompany[]>([]);
   const [company, setCompany] = useState<CompanyDetail | null>(null);
+  const [activeTicket, setActiveTicket] = useState<string | null>(null);
   const [searchCost, setSearchCost] = useState<string | null>(null);
   const [detailCost, setDetailCost] = useState<string | null>(null);
   const [matchingDocuments, setMatchingDocuments] = useState<MatchingDocument[]>([]);
@@ -40,13 +42,14 @@ export default function PappersTestPage() {
     setError("");
     setCompanies([]);
     setCompany(null);
+    setActiveTicket(null);
     setSearchCost(null);
     setDetailCost(null);
     setMatchingDocuments([]);
     setDocumentSearchCost(null);
     setDocumentSearchDone(false);
     try {
-      const response = await fetch("/api/pappers/recherche-sommieres", {
+      const response = await fetch("/api/pappers/recherche-montpellier", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
       });
@@ -61,7 +64,7 @@ export default function PappersTestPage() {
     }
   }
 
-  async function searchActMentions(siren: string) {
+  async function searchActMentions(siren: string, ticket: string) {
     setLoading(true);
     setError("");
     setMatchingDocuments([]);
@@ -71,7 +74,7 @@ export default function PappersTestPage() {
       const response = await fetch("/api/pappers/recherche-actes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ siren }),
+        body: JSON.stringify({ siren, ticket }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "La recherche dans les actes a échoué.");
@@ -85,10 +88,11 @@ export default function PappersTestPage() {
     }
   }
 
-  async function showDetails(siren: string) {
+  async function showDetails(siren: string, ticket: string) {
     setLoading(true);
     setError("");
     setCompany(null);
+    setActiveTicket(ticket);
     setDetailCost(null);
     setMatchingDocuments([]);
     setDocumentSearchCost(null);
@@ -97,7 +101,7 @@ export default function PappersTestPage() {
       const response = await fetch("/api/pappers/entreprise", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ siren }),
+        body: JSON.stringify({ siren, ticket }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "La fiche n’a pas pu être récupérée.");
@@ -116,8 +120,8 @@ export default function PappersTestPage() {
         <a href="/" style={{ color: "#47617f", fontSize: 14, textDecoration: "none" }}>← Retour au tableau de bord</a>
         <div style={{ background: "#fff", border: "1px solid #e1e7ef", borderRadius: 18, padding: 32, marginTop: 18, boxShadow: "0 12px 36px rgba(20,40,70,.06)" }}>
           <div style={{ color: "#52749a", fontSize: 12, fontWeight: 700, letterSpacing: ".12em" }}>TEST LIMITÉ · PAPPERS</div>
-          <h1 style={{ fontSize: 30, margin: "10px 0 8px" }}>Entreprises à Sommières</h1>
-          <p style={{ color: "#65748b", lineHeight: 1.6, marginTop: 0 }}>Recherche par code postal <strong>30250</strong>, sur le siège social, avec un maximum de 5 résultats. Elle peut coûter jusqu’à 0,5 crédit. Une fiche détaillée coûte généralement 1 crédit et ne sera chargée que si tu la demandes.</p>
+          <h1 style={{ fontSize: 30, margin: "10px 0 8px" }}>Entreprises à Montpellier</h1>
+          <p style={{ color: "#65748b", lineHeight: 1.6, marginTop: 0 }}>Recherche sur les sièges sociaux de Montpellier (codes postaux 34000, 34070, 34080 et 34090). Présélection des sociétés avec un chiffre d’affaires d’au moins 10 M€ ou au moins 50 salariés. Deux recherches limitées à 3 résultats chacune, dédupliquées et affichées dans la limite de 5 entreprises : coût maximal estimé 0,6 crédit. Ce filtre repère des candidates ; il ne confirme ni l’obligation légale ni l’existence d’un mandat CAC. Une fiche détaillée est chargée uniquement à ta demande.</p>
           <form onSubmit={searchVillage} style={{ display: "grid", gap: 16, marginTop: 24 }}>
             <button disabled={loading} type="submit" style={{ ...buttonStyle, background: loading ? "#8da2bd" : "#1d4f91", cursor: loading ? "wait" : "pointer" }}>
               {loading ? "Recherche en cours…" : "Rechercher 5 entreprises maximum"}
@@ -133,11 +137,11 @@ export default function PappersTestPage() {
                   <strong>{item.name}</strong>
                   <div style={{ color: "#65748b", fontSize: 13, marginTop: 5 }}>SIREN {item.siren}{item.legalForm ? ` · ${item.legalForm}` : ""}{item.city ? ` · ${item.postalCode ?? ""} ${item.city}` : ""}</div>
                 </div>
-                <button disabled={loading} type="button" onClick={() => showDetails(item.siren)} style={{ ...buttonStyle, padding: "10px 13px", background: "#fff", color: "#1d4f91", border: "1px solid #b9c9de" }}>Voir la fiche · 1 crédit</button>
+                <button disabled={loading} type="button" onClick={() => showDetails(item.siren, item.accessTicket)} style={{ ...buttonStyle, padding: "10px 13px", background: "#fff", color: "#1d4f91", border: "1px solid #b9c9de" }}>Voir la fiche · 1 crédit</button>
               </article>)}
             </div>
           </section>}
-          {companies.length === 0 && searchCost !== null && <p style={{ marginTop: 20, color: "#65748b" }}>Aucune entreprise trouvée au siège pour ce code postal.</p>}
+          {companies.length === 0 && searchCost !== null && <p style={{ marginTop: 20, color: "#65748b" }}>Aucune entreprise répondant aux critères n’a été trouvée dans Montpellier.</p>}
           {company && <article style={{ marginTop: 26, borderTop: "1px solid #e7ebf1", paddingTop: 22 }}>
             <div style={{ color: "#56735f", fontSize: 12, fontWeight: 700, letterSpacing: ".1em" }}>FICHE DÉTAILLÉE{detailCost ? ` · COÛT ${detailCost} CRÉDIT(S)` : ""}</div>
             <h2 style={{ fontSize: 23, margin: "9px 0 14px" }}>{company.name ?? "Entreprise sans dénomination disponible"}</h2>
@@ -151,15 +155,15 @@ export default function PappersTestPage() {
             </ul> : <p style={{ color: "#65748b" }}>Aucun CAC n’a été identifié dans les représentants renvoyés. Sa nomination ou sa date peut apparaître dans un acte déposé ; la fiche seule ne suffit pas toujours.</p>}
             <h3 style={{ fontSize: 17, margin: "24px 0 10px" }}>Chercher le CAC dans les actes</h3>
             <p style={{ color: "#65748b", lineHeight: 1.55, marginTop: 0 }}>La recherche parcourt le texte des documents et affiche au plus 5 résultats. Elle peut coûter jusqu’à 0,5 crédit. Ouvrir un PDF coûte jusqu’à 3 crédits.</p>
-            <button disabled={loading} type="button" onClick={() => searchActMentions(company.siren)} style={{ ...buttonStyle, opacity: loading ? 0.65 : 1, cursor: loading ? "wait" : "pointer" }}>{loading ? "Recherche en cours…" : "Rechercher « commissaire aux comptes »"}</button>
+            <button disabled={loading} type="button" onClick={() => activeTicket && searchActMentions(company.siren, activeTicket)} style={{ ...buttonStyle, opacity: loading ? 0.65 : 1, cursor: loading ? "wait" : "pointer" }}>{loading ? "Recherche en cours…" : "Rechercher « commissaire aux comptes »"}</button>
             {documentSearchDone && <section style={{ marginTop: 15, padding: 14, borderRadius: 10, background: "#f4f7fb" }}>
               <strong>Résultats de la recherche dans les actes{documentSearchCost ? ` · ${documentSearchCost} crédit(s)` : ""}</strong>
-              {matchingDocuments.length ? <ul style={{ paddingLeft: 21, lineHeight: 1.8 }}>{matchingDocuments.map((doc, index) => <li key={`${doc.token ?? doc.title}-${index}`}>{doc.title}{doc.date ? ` · déposé le ${doc.date}` : ""}{doc.token ? <> · <a href={`/api/pappers/document?siren=${encodeURIComponent(company.siren)}&token=${encodeURIComponent(doc.token)}`} target="_blank" rel="noreferrer" style={{ color: "#1d4f91", fontWeight: 700 }}>Ouvrir le PDF · jusqu’à 3 crédits</a></> : ""}</li>)}</ul> : <p style={{ color: "#65748b", marginBottom: 0 }}>Aucun document correspondant à ces mots n’a été trouvé.</p>}
+              {matchingDocuments.length ? <ul style={{ paddingLeft: 21, lineHeight: 1.8 }}>{matchingDocuments.map((doc, index) => <li key={`${doc.token ?? doc.title}-${index}`}>{doc.title}{doc.date ? ` · déposé le ${doc.date}` : ""}{doc.token ? <> · <a href={`/api/pappers/document?siren=${encodeURIComponent(company.siren)}&token=${encodeURIComponent(doc.token)}&ticket=${encodeURIComponent(activeTicket ?? "")}`} target="_blank" rel="noreferrer" style={{ color: "#1d4f91", fontWeight: 700 }}>Ouvrir le PDF · jusqu’à 3 crédits</a></> : ""}</li>)}</ul> : <p style={{ color: "#65748b", marginBottom: 0 }}>Aucun document correspondant à ces mots n’a été trouvé.</p>}
             </section>}
             <h3 style={{ fontSize: 17, margin: "24px 0 10px" }}>Tous les actes déposés</h3>
             {company.acts.length ? <ul style={{ paddingLeft: 21, color: "#47566b", lineHeight: 1.8 }}>
               {company.acts.map((act, index) => <li key={`${act.token ?? act.title}-${index}`}>
-                {act.title}{act.date ? ` · déposé le ${act.date}` : ""}{act.token ? <> · <a href={`/api/pappers/document?siren=${encodeURIComponent(company.siren)}&token=${encodeURIComponent(act.token)}`} target="_blank" rel="noreferrer" style={{ color: "#1d4f91", fontWeight: 700 }}>Ouvrir le PDF · jusqu’à 3 crédits</a></> : ""}
+                {act.title}{act.date ? ` · déposé le ${act.date}` : ""}{act.token ? <> · <a href={`/api/pappers/document?siren=${encodeURIComponent(company.siren)}&token=${encodeURIComponent(act.token)}&ticket=${encodeURIComponent(activeTicket ?? "")}`} target="_blank" rel="noreferrer" style={{ color: "#1d4f91", fontWeight: 700 }}>Ouvrir le PDF · jusqu’à 3 crédits</a></> : ""}
               </li>)}
             </ul> : <p style={{ color: "#65748b" }}>Aucun acte transmis dans la fiche Pappers.</p>}
             <p style={{ fontSize: 12, color: "#7b8797", marginTop: 18 }}>Source : Pappers. L’acte officiel permet de vérifier le titulaire et la date du mandat.</p>
