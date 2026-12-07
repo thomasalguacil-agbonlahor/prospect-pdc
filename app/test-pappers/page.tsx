@@ -11,6 +11,7 @@ type ListedCompany = {
   accessTicket: string;
 };
 type MatchingDocument = { title: string; date: string | null; token: string | null };
+type CacFilter = "all" | "found" | "missing" | "unchecked";
 type CompanyDetail = {
   name: string | null;
   siren: string;
@@ -28,6 +29,9 @@ export default function PappersTestPage() {
   const [companies, setCompanies] = useState<ListedCompany[]>([]);
   const [company, setCompany] = useState<CompanyDetail | null>(null);
   const [activeTicket, setActiveTicket] = useState<string | null>(null);
+  const [cacStatusBySiren, setCacStatusBySiren] = useState<Record<string, boolean>>({});
+  const [cacFilter, setCacFilter] = useState<CacFilter>("all");
+  const [detailRefreshedAt, setDetailRefreshedAt] = useState<string | null>(null);
   const [searchCost, setSearchCost] = useState<string | null>(null);
   const [detailCost, setDetailCost] = useState<string | null>(null);
   const [matchingDocuments, setMatchingDocuments] = useState<MatchingDocument[]>([]);
@@ -43,6 +47,9 @@ export default function PappersTestPage() {
     setCompanies([]);
     setCompany(null);
     setActiveTicket(null);
+    setCacStatusBySiren({});
+    setCacFilter("all");
+    setDetailRefreshedAt(null);
     setSearchCost(null);
     setDetailCost(null);
     setMatchingDocuments([]);
@@ -88,15 +95,17 @@ export default function PappersTestPage() {
     }
   }
 
-  async function showDetails(siren: string, ticket: string) {
+  async function showDetails(siren: string, ticket: string, forceRefresh = false) {
     setLoading(true);
     setError("");
-    setCompany(null);
+    if (!forceRefresh) {
+      setCompany(null);
+      setDetailCost(null);
+      setMatchingDocuments([]);
+      setDocumentSearchCost(null);
+      setDocumentSearchDone(false);
+    }
     setActiveTicket(ticket);
-    setDetailCost(null);
-    setMatchingDocuments([]);
-    setDocumentSearchCost(null);
-    setDocumentSearchDone(false);
     try {
       const response = await fetch("/api/pappers/entreprise", {
         method: "POST",
@@ -108,7 +117,7 @@ export default function PappersTestPage() {
       setCompany(result.company);
       setDetailCost(result.requestCost ?? null);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "La fiche n’a pas pu être récupérée.");
+      setError(reason instanceof Error ? reason.message : "La fiche n’a pas pu être récupérée.");\n      if (!forceRefresh) setCompany(null);
     } finally {
       setLoading(false);
     }
@@ -135,7 +144,7 @@ export default function PappersTestPage() {
               {companies.map((item) => <article key={item.siren} style={{ display: "flex", gap: 16, justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", padding: 16, border: "1px solid #e1e7ef", borderRadius: 12 }}>
                 <div>
                   <strong>{item.name}</strong>
-                  <div style={{ color: "#65748b", fontSize: 13, marginTop: 5 }}>SIREN {item.siren}{item.legalForm ? ` · ${item.legalForm}` : ""}{item.city ? ` · ${item.postalCode ?? ""} ${item.city}` : ""}</div>
+                  <div style={{ color: "#65748b", fontSize: 13, marginTop: 5 }}>SIREN {item.siren}{item.legalForm ? ` · ${item.legalForm}` : ""}{item.city ? ` · ${item.postalCode ?? ""} ${item.city}` : ""}</div>\n                  <div style={{ color: cacStatusBySiren[item.siren] === true ? "#28734c" : cacStatusBySiren[item.siren] === false ? "#8a5a18" : "#65748b", fontSize: 12, marginTop: 7, fontWeight: 700 }}>{cacStatusBySiren[item.siren] === true ? "CAC indiqué dans la fiche" : cacStatusBySiren[item.siren] === false ? "CAC non trouvé dans la fiche" : "Fiche non consultée"}</div>
                 </div>
                 <button disabled={loading} type="button" onClick={() => showDetails(item.siren, item.accessTicket)} style={{ ...buttonStyle, padding: "10px 13px", background: "#fff", color: "#1d4f91", border: "1px solid #b9c9de" }}>Voir la fiche · 1 crédit</button>
               </article>)}
@@ -144,7 +153,7 @@ export default function PappersTestPage() {
           {companies.length === 0 && searchCost !== null && <p style={{ marginTop: 20, color: "#65748b" }}>Aucune entreprise répondant aux critères n’a été trouvée dans Montpellier.</p>}
           {company && <article style={{ marginTop: 26, borderTop: "1px solid #e7ebf1", paddingTop: 22 }}>
             <div style={{ color: "#56735f", fontSize: 12, fontWeight: 700, letterSpacing: ".1em" }}>FICHE DÉTAILLÉE{detailCost ? ` · COÛT ${detailCost} CRÉDIT(S)` : ""}</div>
-            <h2 style={{ fontSize: 23, margin: "9px 0 14px" }}>{company.name ?? "Entreprise sans dénomination disponible"}</h2>
+            <h2 style={{ fontSize: 23, margin: "9px 0 14px" }}>{company.name ?? "Entreprise sans dénomination disponible"}</h2>\n            <button disabled={loading} type="button" onClick={() => activeTicket && showDetails(company.siren, activeTicket, true)} style={{ ...buttonStyle, background: loading ? "#8da2bd" : "#fff", color: "#1d4f91", border: "1px solid #b9c9de", marginBottom: 12, cursor: loading ? "wait" : "pointer" }}>{loading ? "Actualisation en cours…" : "Actualiser la fiche · 1 crédit"}</button>\n            {detailRefreshedAt && <p style={{ color: "#7b8797", fontSize: 12, margin: "0 0 14px" }}>Données récupérées le {new Date(detailRefreshedAt).toLocaleString("fr-FR")}{detailCost ? ` · coût ${detailCost} crédit(s)` : ""}.</p>}
             <p style={{ color: "#47566b", margin: "6px 0" }}>SIREN : {company.siren}</p>
             <p style={{ color: "#47566b", margin: "6px 0" }}>Forme juridique : {company.legalForm ?? "Non renseignée"}</p>
             <p style={{ color: "#47566b", margin: "6px 0" }}>Création : {company.creationDate ?? "Non renseignée"}</p>
