@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BriefcaseBusiness,
   Check,
@@ -27,6 +27,13 @@ type Auditor = { role: string; name: string | null; appointmentDate: string | nu
 type PappersDetail = { auditors: Auditor[] };
 type CacFilter = "all" | "found" | "missing" | "unchecked";
 
+const storageKey = "prospecte-pouya:pappers-montpellier:v1";
+
+function isTicketActive(ticket: string) {
+  const expirySeconds = Number(ticket.split(".")[0]);
+  return Number.isFinite(expirySeconds) && expirySeconds * 1000 > Date.now();
+}
+
 const buttonStyle = { border: 0, borderRadius: 8, padding: "10px 14px", background: "#16786f", color: "#fff", fontWeight: 700, fontSize: 12, cursor: "pointer" };
 
 export default function Home() {
@@ -39,6 +46,32 @@ export default function Home() {
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [loadingSiren, setLoadingSiren] = useState<string | null>(null);
+  const [storageReady, setStorageReady] = useState(false);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (raw) {
+        const saved = JSON.parse(raw) as { companies?: PappersCandidate[]; details?: Record<string, PappersDetail>; requestCost?: string | null; lastUpdated?: string | null };
+        if (Array.isArray(saved.companies)) setCompanies(saved.companies.map((item) => ({ ...item, accessTicket: isTicketActive(item.accessTicket ?? "") ? item.accessTicket : "" })));
+        if (saved.details && typeof saved.details === "object") setDetails(saved.details);
+        if (typeof saved.requestCost === "string" || saved.requestCost === null) setRequestCost(saved.requestCost);
+        if (typeof saved.lastUpdated === "string" || saved.lastUpdated === null) setLastUpdated(saved.lastUpdated);
+      }
+    } catch {
+      window.localStorage.removeItem(storageKey);
+    }
+    setStorageReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify({ companies, details, requestCost, lastUpdated }));
+    } catch {
+      setError("Le navigateur n’a pas pu enregistrer les résultats localement.");
+    }
+  }, [storageReady, companies, details, requestCost, lastUpdated]);
 
   async function refreshCompanies() {
     setRefreshing(true);
@@ -65,6 +98,10 @@ export default function Home() {
   }
 
   async function loadCompanyDetail(item: PappersCandidate) {
+    if (!item.accessTicket || !isTicketActive(item.accessTicket)) {
+      setError("Le lien temporaire vers cette fiche a expiré. Actualise d’abord la liste des entreprises.");
+      return;
+    }
     const forceRefresh = details[item.siren] !== undefined;
     setLoadingSiren(item.siren);
     setError("");
@@ -97,6 +134,17 @@ export default function Home() {
       return matchesFilter && matchesSearch;
     });
   }, [companies, details, cacFilter, search]);
+
+  function clearSavedData() {
+    window.localStorage.removeItem(storageKey);
+    setCompanies([]);
+    setDetails({});
+    setRequestCost(null);
+    setLastUpdated(null);
+    setCacFilter("all");
+    setSearch("");
+    setError("");
+  }
 
   const checkedCount = Object.keys(details).length;
   const cacFoundCount = Object.values(details).filter((detail) => detail.auditors.length > 0).length;
@@ -206,12 +254,12 @@ export default function Home() {
                 const auditors = detail?.auditors ?? [];
                 const cacText = detail ? auditors.length ? auditors.map((auditor) => auditor.name ?? auditor.role).join(", ") : "Non trouvé dans la fiche" : "Fiche non consultée";
                 const appointment = auditors.map((auditor) => auditor.appointmentDate).filter(Boolean).join(", ") || "—";
-                return <tr key={item.siren}><td><div className="company-cell"><div className={"company-avatar company-avatar-" + (index % 5)}>{item.name.slice(-2)}</div><div className="company-copy"><strong>{item.name}</strong><span>SIREN {item.siren} · {item.legalForm ?? "Forme juridique non renseignée"}</span></div></div></td><td>{item.postalCode ?? ""} {item.city ?? ""}</td><td><span className={detail && auditors.length ? "cac-name" : "cac-pending"}>{cacText}</span></td><td><span className={appointment === "—" ? "date-pending" : "date-cell"}>{appointment}</span></td><td><span className="source-note">Pappers</span></td><td><button className="button button-secondary button-compact" onClick={() => loadCompanyDetail(item)} disabled={loadingSiren === item.siren}>{loadingSiren === item.siren ? "Chargement…" : detail ? "Actualiser fiche · 1 crédit" : "Voir fiche · 1 crédit"}</button></td></tr>;
+                return <tr key={item.siren}><td><div className="company-cell"><div className={"company-avatar company-avatar-" + (index % 5)}>{item.name.slice(-2)}</div><div className="company-copy"><strong>{item.name}</strong><span>SIREN {item.siren} · {item.legalForm ?? "Forme juridique non renseignée"}</span></div></div></td><td>{item.postalCode ?? ""} {item.city ?? ""}</td><td><span className={detail && auditors.length ? "cac-name" : "cac-pending"}>{cacText}</span></td><td><span className={appointment === "—" ? "date-pending" : "date-cell"}>{appointment}</span></td><td><span className="source-note">Pappers</span></td><td><button className="button button-secondary button-compact" onClick={() => loadCompanyDetail(item)} disabled={loadingSiren === item.siren || !isTicketActive(item.accessTicket)}>{loadingSiren === item.siren ? "Chargement…" : !isTicketActive(item.accessTicket) ? "Actualiser la liste d’abord" : detail ? "Actualiser fiche · 1 crédit" : "Voir fiche · 1 crédit"}</button></td></tr>;
               })}
               {companies.length === 0 && <tr><td className="empty-row" colSpan={6}>Clique sur « Actualiser les entreprises » pour importer jusqu’à 5 candidates de Montpellier.</td></tr>}
               {companies.length > 0 && filteredCompanies.length === 0 && <tr><td className="empty-row" colSpan={6}>Aucune entreprise ne correspond à ce filtre.</td></tr>}
             </tbody></table></div>
-            <div className="table-footer"><span>Une fiche sans CAC identifié ne prouve pas l’absence de mandat ; vérifie les actes si nécessaire.</span><span className="footer-demo">{lastUpdated ? "Données récupérées via Pappers" : "En attente d’actualisation"}</span></div>
+            <div className="table-footer"><span>{lastUpdated ? "Résultats et fiches conservés dans ce navigateur. " : "Les données apparaîtront ici après la première recherche. "}Une fiche sans CAC identifié ne prouve pas l’absence de mandat.</span><button onClick={clearSavedData} disabled={companies.length === 0} style={{ border: 0, background: "transparent", color: "#71838a", cursor: companies.length ? "pointer" : "default", fontSize: 9 }}>Effacer les données enregistrées</button></div>
           </section>
           <footer className="page-footer"><span><ShieldCheck size={14} /> Les informations de mandat doivent être vérifiées à partir de leur source.</span><span>Prospecte Pouya</span></footer>
         </div>
