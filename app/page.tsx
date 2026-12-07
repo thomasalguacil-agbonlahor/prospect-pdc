@@ -194,7 +194,7 @@ export default function Home() {
     if (record?.status === "cac_confirmed" && record.endDate) return contactPriority(siren);
     if (record?.status === "cac_confirmed") return "CAC confirmé · date de fin à compléter";
     const estimate = estimatedEndDate(siren);
-    return estimate ? "Estimation 6 ans à confirmer · " + contactPriority(siren) : "Échéance à confirmer";
+    return estimate ? contactPriority(siren) : "Échéance à confirmer";
   }
 
   function openTracking(item: PappersCandidate) {
@@ -369,7 +369,7 @@ export default function Home() {
               <span className="result-hint">Recherche ≤ 0,6 crédit · Fiche 1 crédit</span>
             </div>
             {error && <p role="alert" style={{ margin: "12px 17px", color: "#a33131", background: "#fff1f0", border: "1px solid #f1c9c6", padding: 10, borderRadius: 6 }}>{error}</p>}
-            {lastUpdated && <p style={{ margin: "10px 17px", color: "#87979d", fontSize: 9 }}>Dernière actualisation : {new Date(lastUpdated).toLocaleString("fr-FR")}{requestCost ? " · " + Number(requestCost).toFixed(1) + " crédit(s)" : ""}.</p>}
+            {lastUpdated && <p style={{ margin: "10px 17px", color: "#87979d", fontSize: 9 }}>Dernière actualisation : {new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(lastUpdated))}{requestCost ? " · " + Number(requestCost).toFixed(1) + " crédit(s)" : ""}.</p>}
             <div className="table-scroll"><table><thead><tr><th>ENTREPRISE</th><th>VILLE</th><th>CAC TROUVÉ</th><th>DATE NOMINATION</th><th>ÉCHÉANCE / PRIORITÉ</th><th>SOURCE</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
               {filteredCompanies.map((item, index) => {
                 const detail = details[item.siren];
@@ -388,7 +388,7 @@ export default function Home() {
                   <td>{item.postalCode ?? ""} {item.city ?? ""}</td>
                   <td><span className={auditors.length || record?.status === "cac_confirmed" ? "cac-name" : "cac-pending"}>{cacText}</span></td>
                   <td><span className={appointment === "—" ? "date-pending" : "date-cell"}>{appointment}</span></td>
-                  <td><span className={category === "near" ? "status-badge status-soon" : category === "soon" ? "status-badge status-review" : info.date ? "status-badge status-review" : "date-pending"}>{endDate === "—" ? expiryLabel(item.siren) : (info.verified ? endDate : "Estimée " + endDate) + " · " + expiryLabel(item.siren)}</span></td>
+                  <td><div className="status-wrap"><span className={info.verified && category === "near" ? "status-badge status-soon" : info.verified && category === "soon" ? "status-badge status-review" : info.date ? "status-badge status-review" : "date-pending"}>{info.date ? (info.verified ? "Fin confirmée : " : "Fin estimée : ") + endDate : "Fin à confirmer"}</span><span className="source-note">{expiryLabel(item.siren)}</span></div></td>
                   <td><span className="source-note">{record?.source || "Pappers"}{record?.verifiedAt ? " · vérifié " + formatLongDate(record.verifiedAt) : ""}</span></td>
                   <td><div style={{ display: "grid", gap: 5, justifyItems: "end" }}><button className="button button-secondary button-compact" onClick={() => loadCompanyDetail(item)} disabled={loadingSiren === item.siren || !isTicketActive(item.accessTicket)}>{loadingSiren === item.siren ? "Chargement…" : !isTicketActive(item.accessTicket) ? "Actualiser la liste d’abord" : detail ? "Actualiser fiche · 1 crédit" : "Voir fiche · 1 crédit"}</button><button className="button button-secondary button-compact" onClick={() => openTracking(item)}>Gérer le suivi</button></div></td>
                 </tr>;
