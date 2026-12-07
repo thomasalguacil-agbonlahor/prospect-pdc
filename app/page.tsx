@@ -52,6 +52,7 @@ const buttonStyle = { border: 0, borderRadius: 8, padding: "10px 14px", backgrou
 export default function Home() {
   const [companies, setCompanies] = useState<PappersCandidate[]>([]);
   const [selectedDepartments, setSelectedDepartments] = useState<string[]>(departments.map((item) => item.code));
+  const [cacThisYearOnly, setCacThisYearOnly] = useState(false);
   const [details, setDetails] = useState<Record<string, PappersDetail>>({});
   const [verification, setVerification] = useState<Record<string, VerificationRecord>>({});
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
@@ -271,7 +272,16 @@ export default function Home() {
   }
 
   const companiesWithCac = scopedCompanies.filter((item) => (details[item.siren]?.auditors.length ?? 0) > 0 || verification[item.siren]?.status === "cac_confirmed");
-  const companiesToCheck = companies.filter((item) => !companiesWithCac.some((verified) => verified.siren === item.siren));
+  const now = new Date();
+  const currentYear = String(now.getFullYear());
+  const todayIso = currentYear + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+  const visibleCacCompanies = cacThisYearOnly
+    ? companiesWithCac.filter((item) => {
+        const date = endDateInfo(item.siren).date;
+        return Boolean(date && date.slice(0, 4) === currentYear && date.slice(0, 10) >= todayIso);
+      })
+    : companiesWithCac;
+  const companiesToCheck = scopedCompanies.filter((item) => !companiesWithCac.some((verified) => verified.siren === item.siren));
   const checkedCount = scopedCompanies.filter((item) => details[item.siren] !== undefined).length;
   const cacFoundCount = companiesWithCac.length;
   const nearEndCount = scopedCompanies.filter((item) => expiryCategory(item.siren) === "near").length;
@@ -357,9 +367,9 @@ export default function Home() {
 
           <section className="insight-grid" aria-label="Suivi des commissaires aux comptes">
             <article className="panel activity-panel">
-              <div className="panel-heading"><div><h2>CAC confirmé</h2><p>{companiesWithCac.length} entreprise{companiesWithCac.length > 1 ? "s" : ""} avec CAC dans la fiche ou confirmé dans un acte</p></div><span className="attention-count">{companiesWithCac.length.toString().padStart(2, "0")}</span></div>
+              <div className="panel-heading"><div><h2>CAC confirmé</h2><p>{visibleCacCompanies.length} entreprise{visibleCacCompanies.length > 1 ? "s" : ""} · dates estimées ou confirmées</p></div><div className="panel-heading-tools"><label className="year-filter"><input type="checkbox" checked={cacThisYearOnly} onChange={(event) => setCacThisYearOnly(event.target.checked)} /><span>Cette année</span></label><span className="attention-count">{visibleCacCompanies.length.toString().padStart(2, "0")}</span></div></div>
               <div className="attention-list">
-                {companiesWithCac.map((item) => {
+                {visibleCacCompanies.map((item) => {
                   const auditors = details[item.siren]?.auditors ?? [];
                   const names = auditors.map((auditor) => auditor.name ?? auditor.role).join(", ") || "CAC confirmé dans l’acte";
                   const dates = [...new Set(auditors.map((auditor) => auditor.appointmentDate).filter((value): value is string => Boolean(value)))].map(formatLongDate).join(", ");
@@ -383,7 +393,7 @@ export default function Home() {
                     </div>
                   </div>;
                 })}
-                {companiesWithCac.length === 0 && <div className="attention-item"><span className="attention-symbol green"><Check size={14} /></span><div className="attention-copy"><strong>Aucun CAC chargé pour l’instant</strong><span>Consulte une fiche Pappers pour alimenter cet encart.</span></div></div>}
+                {visibleCacCompanies.length === 0 && <div className="attention-item"><span className="attention-symbol green"><Check size={14} /></span><div className="attention-copy"><strong>{cacThisYearOnly ? "Aucun CAC avec échéance cette année" : "Aucun CAC chargé pour l’instant"}</strong><span>{cacThisYearOnly ? "Les dates estimées et confirmées de l’année en cours apparaîtront ici." : "Consulte une fiche Pappers pour alimenter cet encart."}</span></div></div>}
               </div>
               <div className="activity-footer"><span>Les fins estimées ajoutent 6 ans à la date de nomination Pappers. Vérifie la durée exacte et l’échéance dans l’acte officiel.</span></div>
             </article>
