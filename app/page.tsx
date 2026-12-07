@@ -32,6 +32,7 @@ type VerificationStatus = "to_verify" | "cac_confirmed" | "no_cac_found";
 type VerificationRecord = { status: VerificationStatus; endDate: string | null; source: string; verifiedAt: string | null };
 type PriorityFilter = "all" | "near" | "soon" | "unknown" | "past" | "later" | "estimated";
 
+const departments = [{ code: "34", name: "Hérault" }, { code: "11", name: "Aude" }, { code: "30", name: "Gard" }, { code: "66", name: "Pyrénées-Orientales" }, { code: "48", name: "Lozère" }, { code: "12", name: "Aveyron" }];
 const storageKey = "prospecte-pouya:pappers-montpellier:v1";
 
 function formatLongDate(value: string) {
@@ -50,6 +51,7 @@ const buttonStyle = { border: 0, borderRadius: 8, padding: "10px 14px", backgrou
 
 export default function Home() {
   const [companies, setCompanies] = useState<PappersCandidate[]>([]);
+  const [selectedDepartments, setSelectedDepartments] = useState<string[]>(departments.map((item) => item.code));
   const [details, setDetails] = useState<Record<string, PappersDetail>>({});
   const [verification, setVerification] = useState<Record<string, VerificationRecord>>({});
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
@@ -226,19 +228,26 @@ export default function Home() {
     setError("");
   }
 
+  function toggleDepartment(code: string) {
+    setSelectedDepartments((previous) => previous.includes(code) ? previous.filter((item) => item !== code) : [...previous, code]);
+  }
+
+  const scopedCompanies = useMemo(() => companies.filter((item) => selectedDepartments.includes(item.departmentCode ?? "34")), [companies, selectedDepartments]);
+
   const filteredCompanies = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("fr");
     return companies.filter((item) => {
       const detail = details[item.siren];
+      const matchesDepartment = selectedDepartments.includes(item.departmentCode ?? "34");
       const matchesFilter = cacFilter === "all"
         || cacFilter === "found" && Boolean(detail?.auditors.length)
         || cacFilter === "missing" && detail !== undefined && detail.auditors.length === 0
         || cacFilter === "unchecked" && detail === undefined;
       const matchesSearch = !query || [item.name, item.siren, item.city ?? "", item.departmentCode ?? "", item.departmentName ?? ""].some((value) => value.toLocaleLowerCase("fr").includes(query));
       const matchesPriority = priorityFilter === "all" || priorityFilter === "estimated" ? priorityFilter === "all" || Boolean(estimatedEndDate(item.siren) && expiryCategory(item.siren) === "unknown") : expiryCategory(item.siren) === priorityFilter;
-      return matchesFilter && matchesSearch && matchesPriority;
+      return matchesDepartment && matchesFilter && matchesSearch && matchesPriority;
     });
-  }, [companies, details, cacFilter, search, priorityFilter, verification]);
+  }, [companies, details, cacFilter, search, priorityFilter, verification, selectedDepartments]);
 
   function clearSavedData() {
     window.localStorage.removeItem(storageKey);
@@ -254,12 +263,12 @@ export default function Home() {
     setError("");
   }
 
-  const companiesWithCac = companies.filter((item) => (details[item.siren]?.auditors.length ?? 0) > 0 || verification[item.siren]?.status === "cac_confirmed");
+  const companiesWithCac = scopedCompanies.filter((item) => (details[item.siren]?.auditors.length ?? 0) > 0 || verification[item.siren]?.status === "cac_confirmed");
   const companiesToCheck = companies.filter((item) => !companiesWithCac.some((verified) => verified.siren === item.siren));
-  const checkedCount = Object.keys(details).length;
+  const checkedCount = scopedCompanies.filter((item) => details[item.siren] !== undefined).length;
   const cacFoundCount = companiesWithCac.length;
-  const nearEndCount = companies.filter((item) => expiryCategory(item.siren) === "near").length;
-  const soonEndCount = companies.filter((item) => expiryCategory(item.siren) === "soon").length;
+  const nearEndCount = scopedCompanies.filter((item) => expiryCategory(item.siren) === "near").length;
+  const soonEndCount = scopedCompanies.filter((item) => expiryCategory(item.siren) === "soon").length;
   const nextYearCount = nearEndCount + soonEndCount;
   const exportCsv = () => {
     const headings = ["Entreprise", "SIREN", "Forme juridique", "Code postal", "Ville", "CAC Pappers", "Date de nomination Pappers", "Statut de vérification", "Échéance confirmée", "Priorité", "Source de vérification", "Vérifié le"];
@@ -293,8 +302,18 @@ export default function Home() {
           <a className="nav-item" href="#companies"><BriefcaseBusiness size={18} /><span>Entreprises</span><span className="nav-count">{companies.length || "—"}</span></a>
         </nav>
         <div className="sidebar-divider" />
-        <div className="sidebar-section-heading"><span>RECHERCHE ACTIVE</span></div>
-        <div className="sidebar-dept selected"><span className="dept-dot">34</span><span>Occitanie · 6 départements</span></div>
+        <div className="sidebar-section-heading"><span>DÉPARTEMENTS</span><button type="button" className="sidebar-reset" onClick={() => setSelectedDepartments(departments.map((item) => item.code))}>Tout</button></div>
+        <div className="sidebar-region-name">OCCITANIE</div>
+        <div className="sidebar-departments" aria-label="Filtrer par département">
+          {departments.map((department) => {
+            const selected = selectedDepartments.includes(department.code);
+            const count = companies.filter((item) => (item.departmentCode ?? "34") === department.code).length;
+            return <button type="button" key={department.code} className={selected ? "sidebar-dept selected" : "sidebar-dept"} aria-pressed={selected} onClick={() => toggleDepartment(department.code)}>
+              <span className="dept-dot">{department.code}</span><span className="dept-name">{department.name}</span><span className="dept-result-count">{count}</span>
+            </button>;
+          })}
+        </div>
+        <div className="sidebar-filter-caption">{selectedDepartments.length} département{selectedDepartments.length > 1 ? "s" : ""} sélectionné{selectedDepartments.length > 1 ? "s" : ""}</div>
         <div className="sidebar-bottom">
           <div className="help-card"><div className="help-icon"><CircleHelp size={16} /></div><div><strong>Source des données</strong><span>Fiches et actes Pappers</span></div><ShieldCheck size={14} /></div>
           <div className="profile-button"><div className="avatar">P</div><div className="profile-copy"><strong>Pouya</strong><span>Prospection CAC</span></div></div>
@@ -382,6 +401,9 @@ export default function Home() {
               <button className="button button-primary button-compact" onClick={refreshCompanies} disabled={refreshing}><RefreshCw size={14} />{refreshing ? "Mise à jour…" : "Actualiser"}</button>
             </div>
             <div className="filter-toolbar">
+              <details className="mobile-department-picker"><summary>Départements · {selectedDepartments.length}/6</summary><div className="mobile-department-menu">
+                {departments.map((department) => <label key={department.code}><input type="checkbox" checked={selectedDepartments.includes(department.code)} onChange={() => toggleDepartment(department.code)} />{department.code} · {department.name}</label>)}
+              </div></details>
               <label className="table-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Entreprise, SIREN, ville…" /></label>
               <div className="status-filter"><Filter size={14} /><select aria-label="Filtrer selon les CAC" value={cacFilter} onChange={(event) => setCacFilter(event.target.value as CacFilter)}><option value="all">Tous les résultats CAC</option><option value="found">CAC indiqué / confirmé</option><option value="missing">CAC à vérifier</option><option value="unchecked">Fiche non consultée</option></select><ChevronDown size={13} /></div>
               <div className="status-filter"><Clock3 size={14} /><select aria-label="Filtrer par échéance" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value as PriorityFilter)}><option value="all">Toutes les échéances</option><option value="near">Proche · moins de 6 mois</option><option value="soon">À anticiper · 6 à 12 mois</option><option value="unknown">Date à confirmer</option><option value="past">Date passée · à vérifier</option><option value="later">Plus de 12 mois · confirmé</option><option value="estimated">Estimation indicative à confirmer</option></select><ChevronDown size={13} /></div>
