@@ -244,7 +244,14 @@ export default function Home() {
         || cacFilter === "missing" && detail !== undefined && detail.auditors.length === 0
         || cacFilter === "unchecked" && detail === undefined;
       const matchesSearch = !query || [item.name, item.siren, item.city ?? "", item.departmentCode ?? "", item.departmentName ?? ""].some((value) => value.toLocaleLowerCase("fr").includes(query));
-      const matchesPriority = priorityFilter === "all" || priorityFilter === "estimated" ? priorityFilter === "all" || Boolean(estimatedEndDate(item.siren) && expiryCategory(item.siren) === "unknown") : expiryCategory(item.siren) === priorityFilter;
+      const dateInfo = endDateInfo(item.siren);
+      const matchesPriority = priorityFilter === "all"
+        ? true
+        : priorityFilter === "estimated"
+          ? Boolean(dateInfo.date && !dateInfo.verified)
+          : priorityFilter === "unknown"
+            ? !dateInfo.date
+            : Boolean(dateInfo.date && categoryForDate(dateInfo.date) === priorityFilter);
       return matchesDepartment && matchesFilter && matchesSearch && matchesPriority;
     });
   }, [companies, details, cacFilter, search, priorityFilter, verification, selectedDepartments]);
@@ -406,7 +413,7 @@ export default function Home() {
               </div></details>
               <label className="table-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Entreprise, SIREN, ville…" /></label>
               <div className="status-filter"><Filter size={14} /><select aria-label="Filtrer selon les CAC" value={cacFilter} onChange={(event) => setCacFilter(event.target.value as CacFilter)}><option value="all">Tous les résultats CAC</option><option value="found">CAC indiqué / confirmé</option><option value="missing">CAC à vérifier</option><option value="unchecked">Fiche non consultée</option></select><ChevronDown size={13} /></div>
-              <div className="status-filter"><Clock3 size={14} /><select aria-label="Filtrer par échéance" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value as PriorityFilter)}><option value="all">Toutes les échéances</option><option value="near">Proche · moins de 6 mois</option><option value="soon">À anticiper · 6 à 12 mois</option><option value="unknown">Date à confirmer</option><option value="past">Date passée · à vérifier</option><option value="later">Plus de 12 mois · confirmé</option><option value="estimated">Estimation indicative à confirmer</option></select><ChevronDown size={13} /></div>
+              <div className="status-filter"><Clock3 size={14} /><select aria-label="Filtrer par échéance" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value as PriorityFilter)}><option value="all">Toutes les échéances</option><option value="near">Échéance proche · moins de 6 mois</option><option value="soon">À anticiper · 6 à 12 mois</option><option value="unknown">Date à confirmer</option><option value="past">Date passée · à vérifier</option><option value="later">Plus de 12 mois</option><option value="estimated">Estimations uniquement</option></select><ChevronDown size={13} /></div>
               <span className="result-hint">Recherche ≤ 3,6 crédits · Fiche 1 crédit</span>
             </div>
             {error && <p role="alert" style={{ margin: "12px 17px", color: "#a33131", background: "#fff1f0", border: "1px solid #f1c9c6", padding: 10, borderRadius: 6 }}>{error}</p>}
