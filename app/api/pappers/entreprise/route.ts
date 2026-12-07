@@ -1,5 +1,3 @@
-import { timingSafeEqual } from "node:crypto";
-
 type RecordValue = Record<string, unknown>;
 const getText = (r: RecordValue, keys: string[]) => {
   for (const key of keys) if (typeof r[key] === "string" && (r[key] as string).trim()) return (r[key] as string).trim();
@@ -8,18 +6,9 @@ const getText = (r: RecordValue, keys: string[]) => {
 
 export async function POST(request: Request) {
   const apiKey = process.env.PAPPERS_API_KEY;
-  const expectedCode = process.env.PAPPERS_ACCESS_CODE;
   if (!apiKey) return Response.json({ error: "Clé Pappers absente de la configuration Vercel." }, { status: 503 });
-  if (!expectedCode) return Response.json({ error: "Ajoute d’abord PAPPERS_ACCESS_CODE dans les variables Vercel." }, { status: 503 });
-
-  let body: { siren?: unknown; accessCode?: unknown };
+  let body: { siren?: unknown };
   try { body = await request.json(); } catch { return Response.json({ error: "Demande invalide." }, { status: 400 }); }
-  const supplied = typeof body.accessCode === "string" ? Buffer.from(body.accessCode) : Buffer.alloc(0);
-  const expected = Buffer.from(expectedCode);
-  if (!supplied.length || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
-    return Response.json({ error: "Code d’accès incorrect." }, { status: 401 });
-  }
-
   const siren = typeof body.siren === "string" ? [...body.siren].filter((c) => c >= "0" && c <= "9").join("") : "";
   if (siren.length !== 9) return Response.json({ error: "Le SIREN doit contenir 9 chiffres." }, { status: 400 });
 
@@ -27,7 +16,7 @@ export async function POST(request: Request) {
   try {
     upstream = await fetch(`https://api.pappers.fr/v2/entreprise?siren=${encodeURIComponent(siren)}`, {
       headers: { "api-key": apiKey, Accept: "application/json" },
-      cache: "no-store",
+      next: { revalidate: 21600 },
     });
   } catch {
     return Response.json({ error: "Pappers est momentanément inaccessible." }, { status: 502 });
