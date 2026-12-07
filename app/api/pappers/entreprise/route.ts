@@ -20,8 +20,8 @@ export async function POST(request: Request) {
     return Response.json({ error: "Code d’accès incorrect." }, { status: 401 });
   }
 
-  const siren = typeof body.siren === "string" ? body.siren.replace(/\\s/g, "") : "";
-  if (!/^\\d{9}$/.test(siren)) return Response.json({ error: "Le SIREN doit contenir 9 chiffres." }, { status: 400 });
+  const siren = typeof body.siren === "string" ? [...body.siren].filter((c) => c >= "0" && c <= "9").join("") : "";
+  if (siren.length !== 9) return Response.json({ error: "Le SIREN doit contenir 9 chiffres." }, { status: 400 });
 
   let upstream: Response;
   try {
@@ -48,9 +48,15 @@ export async function POST(request: Request) {
   const representatives = Array.isArray(data.representants) ? data.representants : [];
   const auditors = representatives
     .filter((entry): entry is RecordValue => typeof entry === "object" && entry !== null)
-    .filter((entry) => /commissaire.*comptes|\\bcac\\b/i.test(getText(entry, ["qualite", "fonction", "role"]) ?? ""))
+    .filter((entry) => {
+      const role = (getText(entry, ["qualite", "fonction", "role"]) ?? "").toLocaleLowerCase("fr");
+      return role.includes("commissaire") && role.includes("comptes") || role.includes("cac");
+    })
     .map((entry) => {
-      const dateKey = Object.keys(entry).find((key) => /date/i.test(key) && /nomination|poste|debut|fonction/i.test(key));
+      const dateKey = Object.keys(entry).find((key) => {
+        const lower = key.toLocaleLowerCase("fr");
+        return lower.includes("date") && (lower.includes("nomination") || lower.includes("poste") || lower.includes("debut") || lower.includes("fonction"));
+      });
       return {
         role: getText(entry, ["qualite", "fonction", "role"]) ?? "Commissaire aux comptes",
         name: getText(entry, ["denomination", "nom_complet", "nom"]),
