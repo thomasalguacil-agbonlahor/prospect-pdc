@@ -201,7 +201,7 @@ export default function Home() {
     setEditingSiren(item.siren);
     const saved = verification[item.siren];
     setTrackingStatus(saved?.status ?? "to_verify");
-    setTrackingEndDate(saved?.endDate ?? "");
+    setTrackingEndDate(saved?.endDate ?? estimatedEndDate(item.siren) ?? "");
     setTrackingSource(saved?.source ?? "");
     setError("");
   }
@@ -399,13 +399,13 @@ export default function Home() {
             {editingSiren && <div role="presentation" onClick={() => setEditingSiren(null)} style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(13, 30, 40, .48)", display: "flex", alignItems: "center", justifyContent: "center", padding: 18 }}>
               <section role="dialog" aria-modal="true" aria-labelledby="tracking-dialog-title" onClick={(event) => event.stopPropagation()} className="panel" style={{ width: "min(640px, 100%)", maxHeight: "90vh", overflowY: "auto", padding: 22, boxShadow: "0 24px 80px rgba(13,30,40,.25)" }}>
                 <form onSubmit={saveTracking} style={{ display: "grid", gap: 12 }}>
-                  <div><h2 id="tracking-dialog-title" style={{ color: "#264355", fontFamily: "Manrope, sans-serif", fontSize: 16 }}>Suivi du mandat · {companies.find((item) => item.siren === editingSiren)?.name}</h2><p style={{ marginTop: 5, color: "#84939c", fontSize: 10 }}>Renseigne ces champs après consultation de l’acte officiel. La date de nomination seule ne suffit pas pour calculer la fin.</p></div>
+                  <div><h2 id="tracking-dialog-title" style={{ color: "#264355", fontFamily: "Manrope, sans-serif", fontSize: 16 }}>Suivi du mandat · {companies.find((item) => item.siren === editingSiren)?.name}</h2><p style={{ marginTop: 5, color: "#84939c", fontSize: 10 }}>La date proposée est une estimation Pappers + 6 ans, pas une échéance vérifiée. Confirme-la dans un acte officiel avant de marquer le mandat comme vérifié.</p></div>
                   <label style={{ display: "grid", gap: 5, color: "#536873", fontSize: 10 }}>Vérification
                     <select value={trackingStatus} onChange={(event) => setTrackingStatus(event.target.value as VerificationStatus)} style={{ border: "1px solid #e2e8e9", borderRadius: 6, padding: 9, background: "#fff" }}>
                       <option value="to_verify">À vérifier</option><option value="cac_confirmed">CAC confirmé dans l’acte</option><option value="no_cac_found">Acte vérifié · aucun CAC trouvé</option>
                     </select>
                   </label>
-                  <label style={{ display: "grid", gap: 5, color: "#536873", fontSize: 10 }}>Date de fin indiquée dans l’acte (facultatif si elle n’est pas précisée)
+                  <label style={{ display: "grid", gap: 5, color: "#536873", fontSize: 10 }}>Date estimée de fin · à confirmer dans l’acte officiel
                     <input type="date" value={trackingEndDate} onChange={(event) => setTrackingEndDate(event.target.value)} style={{ border: "1px solid #e2e8e9", borderRadius: 6, padding: 9, background: "#fff" }} />
                   </label>
                   <label style={{ display: "grid", gap: 5, color: "#536873", fontSize: 10 }}>Référence / source de vérification {trackingStatus !== "to_verify" ? "(obligatoire)" : ""}
