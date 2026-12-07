@@ -19,7 +19,10 @@ type PappersCandidate = {
   name: string;
   siren: string;
   legalForm: string | null;
-  postalCode: string | null;\n  city: string | null;\n  departmentCode?: string;\n  departmentName?: string;
+  postalCode: string | null;
+  city: string | null;
+  departmentCode?: string;
+  departmentName?: string;
   accessTicket: string;
 };
 type Auditor = { role: string; name: string | null; appointmentDate: string | null };
@@ -272,7 +275,7 @@ export default function Home() {
     const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8;" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "prospecte-pouya-montpellier.csv";
+    link.download = "prospecte-pouya-occitanie.csv";
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -307,7 +310,7 @@ export default function Home() {
         <div className="content">
           <div className="page-heading">
             <div>
-              <div className="eyebrow">PAPPERS <span className="eyebrow-dot" /> MONTPELLIER</div>
+              <div className="eyebrow">PAPPERS <span className="eyebrow-dot" /> OCCITANIE</div>
               <h1>Entreprises à prospecter</h1>
               <p className="page-subtitle">Entreprises actives par siège social · 5 résultats maximum dans chacun des 6 départements</p>
             </div>
