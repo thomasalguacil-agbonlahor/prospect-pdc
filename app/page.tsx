@@ -215,17 +215,22 @@ export default function Home() {
     setError("");
   }
 
-  const companiesWithCac = companies.filter((item) => (details[item.siren]?.auditors.length ?? 0) > 0);
-  const companiesToCheck = companies.filter((item) => (details[item.siren]?.auditors.length ?? 0) === 0);
+  const companiesWithCac = companies.filter((item) => (details[item.siren]?.auditors.length ?? 0) > 0 || verification[item.siren]?.status === "cac_confirmed");
+  const companiesToCheck = companies.filter((item) => !companiesWithCac.some((verified) => verified.siren === item.siren));
   const checkedCount = Object.keys(details).length;
-  const cacFoundCount = Object.values(details).filter((detail) => detail.auditors.length > 0).length;
+  const cacFoundCount = companiesWithCac.length;
+  const nearEndCount = companies.filter((item) => expiryCategory(item.siren) === "near").length;
+  const soonEndCount = companies.filter((item) => expiryCategory(item.siren) === "soon").length;
+  const nextYearCount = nearEndCount + soonEndCount;
   const exportCsv = () => {
-    const headings = ["Entreprise", "SIREN", "Forme juridique", "Code postal", "Ville", "CAC trouvé dans la fiche", "Date indiquée"];
+    const headings = ["Entreprise", "SIREN", "Forme juridique", "Code postal", "Ville", "CAC Pappers", "Date de nomination Pappers", "Statut de vérification", "Échéance confirmée", "Priorité", "Source de vérification", "Vérifié le"];
     const rows = filteredCompanies.map((item) => {
       const auditors = details[item.siren]?.auditors ?? [];
       return [item.name, item.siren, item.legalForm ?? "", item.postalCode ?? "", item.city ?? "",
         auditors.length ? auditors.map((auditor) => auditor.name ?? auditor.role).join(", ") : details[item.siren] ? "Non trouvé dans la fiche" : "Fiche non consultée",
-        auditors.map((auditor) => auditor.appointmentDate ?? "").filter(Boolean).join(", ")];
+        auditors.map((auditor) => auditor.appointmentDate ?? "").filter(Boolean).join(", "),
+        verification[item.siren]?.status === "cac_confirmed" ? "CAC confirmé dans l’acte" : verification[item.siren]?.status === "no_cac_found" ? "Acte vérifié · aucun CAC trouvé" : "À vérifier",
+        verification[item.siren]?.endDate ?? "", expiryLabel(item.siren), verification[item.siren]?.source ?? "", verification[item.siren]?.verifiedAt ?? ""];
     });
     const csv = [headings, ...rows].map((row) => row.map((field) => "\"" + String(field).replaceAll("\"", "\"\"") + "\"").join(";")).join("\n");
     const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8;" }));
@@ -282,30 +287,32 @@ export default function Home() {
             <article className="kpi-card"><div className="kpi-top"><span className="kpi-label">Entreprises importées</span><span className="kpi-icon kpi-icon-blue"><BriefcaseBusiness size={17} /></span></div><div className="kpi-value">{companies.length}</div><div className="kpi-foot"><span>Résultats réels de la dernière recherche Pappers</span></div></article>
             <article className="kpi-card"><div className="kpi-top"><span className="kpi-label">Fiches consultées</span><span className="kpi-icon kpi-icon-violet"><Search size={17} /></span></div><div className="kpi-value">{checkedCount}</div><div className="kpi-foot"><span>Chargées uniquement à ta demande</span></div></article>
             <article className="kpi-card"><div className="kpi-top"><span className="kpi-label">CAC indiqué dans la fiche</span><span className="kpi-icon kpi-icon-green"><Check size={17} /></span></div><div className="kpi-value">{cacFoundCount}</div><div className="kpi-foot"><span>Parmi les fiches consultées</span></div></article>
-            <article className="kpi-card"><div className="kpi-top"><span className="kpi-label">À vérifier dans les actes</span><span className="kpi-icon kpi-icon-amber"><Clock3 size={17} /></span></div><div className="kpi-value">{Object.values(details).filter((detail) => detail.auditors.length === 0).length}</div><div className="kpi-foot"><span>Absence dans la fiche ≠ absence de mandat</span></div></article>
+            <article className="kpi-card"><div className="kpi-top"><span className="kpi-label">Échéances confirmées ≤ 12 mois</span><span className="kpi-icon kpi-icon-amber"><Clock3 size={17} /></span></div><div className="kpi-value">{nextYearCount}</div><div className="kpi-foot"><span>{nearEndCount} proche(s) ≤ 6 mois · {soonEndCount} à anticiper</span></div></article>
           </section>
 
           <section className="insight-grid" aria-label="Suivi des commissaires aux comptes">
             <article className="panel activity-panel">
-              <div className="panel-heading"><div><h2>CAC indiqué dans la fiche</h2><p>{companiesWithCac.length} entreprise{companiesWithCac.length > 1 ? "s" : ""} avec un représentant CAC trouvé par Pappers</p></div><span className="attention-count">{companiesWithCac.length.toString().padStart(2, "0")}</span></div>
+              <div className="panel-heading"><div><h2>CAC confirmé</h2><p>{companiesWithCac.length} entreprise{companiesWithCac.length > 1 ? "s" : ""} avec CAC dans la fiche ou confirmé dans un acte</p></div><span className="attention-count">{companiesWithCac.length.toString().padStart(2, "0")}</span></div>
               <div className="attention-list">
                 {companiesWithCac.map((item) => {
                   const auditors = details[item.siren]?.auditors ?? [];
-                  const names = auditors.map((auditor) => auditor.name ?? auditor.role).join(", ");
+                  const names = auditors.map((auditor) => auditor.name ?? auditor.role).join(", ") || "CAC confirmé dans l’acte";
                   const dates = auditors.map((auditor) => auditor.appointmentDate).filter(Boolean).join(", ");
-                  return <div className="attention-item" key={item.siren}><span className="attention-symbol green"><Check size={14} /></span><div className="attention-copy"><strong>{item.name}</strong><span>{names}{dates ? " · date indiquée : " + dates : " · date à confirmer dans l’acte"}</span></div><button className="row-action" aria-label={"Actualiser la fiche de " + item.name} onClick={() => loadCompanyDetail(item)} disabled={loadingSiren === item.siren || !isTicketActive(item.accessTicket)}><RefreshCw size={14} /></button></div>;
+                  const record = verification[item.siren];
+                  return <div className="attention-item" key={item.siren}><span className="attention-symbol green"><Check size={14} /></span><div className="attention-copy"><strong>{item.name}</strong><span>{names}{dates ? " · nomination indiquée : " + dates : ""}</span><span>{record?.endDate ? expiryLabel(item.siren) + " · fin " + new Date(record.endDate + "T00:00:00").toLocaleDateString("fr-FR") : "Date de fin à confirmer"}</span></div><button className="row-action" aria-label={"Gérer le suivi de " + item.name} onClick={() => openTracking(item)}><Clock3 size={14} /></button></div>;
                 })}
                 {companiesWithCac.length === 0 && <div className="attention-item"><span className="attention-symbol green"><Check size={14} /></span><div className="attention-copy"><strong>Aucun CAC chargé pour l’instant</strong><span>Consulte une fiche Pappers pour alimenter cet encart.</span></div></div>}
               </div>
               <div className="activity-footer"><span>Présence indiquée dans Pappers ; mandat actif et échéance à confirmer dans un acte.</span></div>
             </article>
             <article className="panel activity-panel">
-              <div className="panel-heading"><div><h2>CAC à vérifier</h2><p>Fiches non consultées ou sans CAC identifié</p></div><span className="attention-count">{companiesToCheck.length.toString().padStart(2, "0")}</span></div>
+              <div className="panel-heading"><div><h2>À vérifier</h2><p>Fiches non consultées, ou acte à consulter</p></div><span className="attention-count">{companiesToCheck.length.toString().padStart(2, "0")}</span></div>
               <div className="attention-list">
                 {companiesToCheck.map((item) => {
                   const detail = details[item.siren];
-                  const status = detail ? "Aucun CAC renvoyé dans la fiche · vérifier les actes" : "Fiche non consultée";
-                  return <div className="attention-item" key={item.siren}><span className="attention-symbol amber"><CircleHelp size={14} /></span><div className="attention-copy"><strong>{item.name}</strong><span>{status}</span></div><button className="button button-secondary button-compact" onClick={() => loadCompanyDetail(item)} disabled={loadingSiren === item.siren || !isTicketActive(item.accessTicket)}>{loadingSiren === item.siren ? "Chargement…" : detail ? "Actualiser fiche · 1 crédit" : "Voir fiche · 1 crédit"}</button></div>;
+                  const record = verification[item.siren];
+                  const status = record?.status === "no_cac_found" ? "Acte vérifié · aucun CAC trouvé" : detail ? "Aucun CAC renvoyé par Pappers · vérifier les actes" : "Fiche non consultée";
+                  return <div className="attention-item" key={item.siren}><span className="attention-symbol amber"><CircleHelp size={14} /></span><div className="attention-copy"><strong>{item.name}</strong><span>{status}</span><span>{expiryLabel(item.siren)}</span></div><button className="button button-secondary button-compact" onClick={() => openTracking(item)}>Suivre</button></div>;
                 })}
                 {companiesToCheck.length === 0 && <div className="attention-item"><span className="attention-symbol amber"><CircleHelp size={14} /></span><div className="attention-copy"><strong>Aucune fiche à vérifier</strong><span>Actualise la liste ou vérifie les actes des entreprises concernées.</span></div></div>}
               </div>
