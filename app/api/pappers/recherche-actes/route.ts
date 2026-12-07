@@ -1,5 +1,6 @@
+import { isValidTestTicket } from "../access";
+
 type RecordValue = Record<string, unknown>;
-const allowedTestSirens = new Set(["907749501", "992306415"]);
 
 function findToken(value: unknown): string | null {
   if (Array.isArray(value)) {
@@ -31,10 +32,10 @@ export async function POST(request: Request) {
   const apiKey = process.env.PAPPERS_API_KEY;
   if (!apiKey) return Response.json({ error: "Clé Pappers absente de la configuration Vercel." }, { status: 503 });
 
-  let body: { siren?: unknown };
+  let body: { siren?: unknown; ticket?: unknown };
   try { body = await request.json(); } catch { return Response.json({ error: "Demande invalide." }, { status: 400 }); }
   const siren = typeof body.siren === "string" ? body.siren.replace(/[^0-9]/g, "") : "";
-  if (!allowedTestSirens.has(siren)) return Response.json({ error: "Cette recherche est limitée aux deux entreprises du test." }, { status: 403 });
+  if (!/^\\d{9}$/.test(siren) || typeof body.ticket !== "string" || !isValidTestTicket(siren, body.ticket, apiKey)) return Response.json({ error: "Cette recherche est limitée aux résultats récents du test Montpellier." }, { status: 403 });
 
   const params = new URLSearchParams({
     siren,
