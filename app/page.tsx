@@ -19,12 +19,17 @@ import {
   MapPin,
   MoreHorizontal,
   Search,
+  RefreshCw,
   Settings2,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   UsersRound,
 } from "lucide-react";
+
+type PappersCandidate = { name: string; siren: string; legalForm: string | null; postalCode: string | null; city: string | null; accessTicket: string };
+type PappersDetail = { auditors: { role: string; name: string | null; appointmentDate: string | null }[] };
+type PappersCacFilter = "all" | "found" | "missing" | "unchecked";
 
 type Prospect = {
   company: string;
@@ -76,6 +81,13 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("Tous les statuts");
   const [sortNewest, setSortNewest] = useState(false);
+  const [pappersCompanies, setPappersCompanies] = useState<PappersCandidate[]>([]);
+  const [pappersDetails, setPappersDetails] = useState<Record<string, PappersDetail>>({});
+  const [pappersCacFilter, setPappersCacFilter] = useState<PappersCacFilter>("all");
+  const [pappersSearchCost, setPappersSearchCost] = useState<string | null>(null);
+  const [pappersError, setPappersError] = useState("");
+  const [refreshingCompanies, setRefreshingCompanies] = useState(false);
+  const [loadingCompanySiren, setLoadingCompanySiren] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("fr");
@@ -87,6 +99,58 @@ export default function Home() {
     });
     return sortNewest ? [...rows].reverse() : rows;
   }, [department, search, statusFilter, sortNewest]);
+
+  const pappersFilteredCompanies = pappersCompanies.filter((item) => {
+    const detail = pappersDetails[item.siren];
+    if (pappersCacFilter === "found") return detail?.auditors.length > 0;
+    if (pappersCacFilter === "missing") return detail !== undefined && detail.auditors.length === 0;
+    if (pappersCacFilter === "unchecked") return detail === undefined;
+    return true;
+  });
+
+  const refreshPappersCompanies = async () => {
+    setRefreshingCompanies(true);
+    setPappersError("");
+    try {
+      const response = await fetch("/api/pappers/recherche-montpellier", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ forceRefresh: true }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "La mise à jour des entreprises a échoué.");
+      setPappersCompanies(result.companies ?? []);
+      setPappersDetails({});
+      setPappersSearchCost(result.requestCost ?? null);
+      setPappersCacFilter("all");
+    } catch (reason) {
+      setPappersError(reason instanceof Error ? reason.message : "La mise à jour des entreprises a échoué.");
+    } finally {
+      setRefreshingCompanies(false);
+    }
+  };
+
+  const loadPappersDetail = async (item: PappersCandidate) => {
+    const forceRefresh = pappersDetails[item.siren] !== undefined;
+    setLoadingCompanySiren(item.siren);
+    setPappersError("");
+    try {
+      const response = await fetch("/api/pappers/entreprise", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: forceRefresh ? "no-store" : "default",
+        body: JSON.stringify({ siren: item.siren, ticket: item.accessTicket, forceRefresh }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "La fiche n’a pas pu être chargée.");
+      setPappersDetails((previous) => ({ ...previous, [item.siren]: result.company }));
+    } catch (reason) {
+      setPappersError(reason instanceof Error ? reason.message : "La fiche n’a pas pu être chargée.");
+    } finally {
+      setLoadingCompanySiren(null);
+    }
+  };
 
   const exportCsv = () => {
     const headings = ["Entreprise", "SIREN", "Département", "Ville", "CAC titulaire", "Date de nomination", "Échéance estimée", "Statut", "Source"];
@@ -137,12 +201,37 @@ export default function Home() {
         </header>
 
         <div className="content" id="overview">
-          <div className="demo-banner"><Sparkles size={15} /><span><strong>Aperçu de démonstration</strong> — les lignes affichées sont fictives. Aucune donnée réelle n’est encore connectée.</span><button onClick={() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" })}>En savoir plus <ArrowRight size={13} /></button></div>
+          <div className="demo-banner"><Sparkles size={15} /><span><strong>Liste Pappers connectée</strong> — la liste Montpellier ci-dessous utilise des données réelles. Les autres indicateurs et le tableau exemple restent fictifs.</span><button onClick={() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" })}>En savoir plus <ArrowRight size={13} /></button></div>
 
           <div className="page-heading">
             <div><div className="eyebrow">TABLEAU DE BORD <span className="eyebrow-dot" /> OCCITANIE</div><h1>Bonjour Pouya <span className="wave">✳</span></h1><p className="page-subtitle">Suivez les mandats CAC et repérez les prochaines échéances.</p></div>
-            <div className="heading-actions"><a className="button button-primary" href="/test-pappers"><MapPin size={15} /> Tester Sommières</a><button className="button button-secondary"><CalendarDays size={15} /> Cette année <ChevronDown size={14} /></button><button className="button button-primary" onClick={exportCsv}><ArrowDownToLine size={16} /> Exporter</button></div>
+            <div className="heading-actions"><button className="button button-primary" onClick={refreshPappersCompanies} disabled={refreshingCompanies}><RefreshCw size={15} /> {refreshingCompanies ? "Actualisation…" : "Actualiser Montpellier · max 0,6 crédit"}</button><button className="button button-secondary"><CalendarDays size={15} /> Cette année <ChevronDown size={14} /></button><button className="button button-primary" onClick={exportCsv}><ArrowDownToLine size={16} /> Exporter</button></div>
           </div>
+
+          <section className="panel table-panel" id="pappers-companies">
+            <div className="table-heading">
+              <div><div className="table-title-line"><h2>Entreprises Pappers · Montpellier</h2><span className="table-count">{pappersFilteredCompanies.length} résultat{pappersFilteredCompanies.length > 1 ? "s" : ""}</span></div><p>Sièges sociaux · CA ≥ 10 M€ ou effectif ≥ 50 salariés · 5 entreprises maximum</p></div>
+              <button className="button button-primary button-compact" onClick={refreshPappersCompanies} disabled={refreshingCompanies}><RefreshCw size={14} /> {refreshingCompanies ? "Mise à jour…" : "Actualiser les entreprises"}</button>
+            </div>
+            <div className="filter-toolbar">
+              <div className="status-filter"><Filter size={14} /><select aria-label="Filtrer selon les CAC" value={pappersCacFilter} onChange={(event) => setPappersCacFilter(event.target.value as PappersCacFilter)}><option value="all">Tous les résultats</option><option value="found">CAC indiqué dans la fiche</option><option value="missing">CAC non trouvé dans la fiche</option><option value="unchecked">Fiche non consultée</option></select><ChevronDown size={13} /></div>
+              <span className="result-hint">Actualiser la liste : jusqu’à 0,6 crédit · Fiche : 1 crédit</span>
+            </div>
+            {pappersError && <p role="alert" style={{ margin: "10px 17px", color: "#a33131" }}>{pappersError}</p>}
+            {pappersSearchCost && <p style={{ margin: "10px 17px", color: "#71838a", fontSize: 9 }}>Dernière recherche : {Number(pappersSearchCost).toFixed(1)} crédit(s). Les fiches ne sont chargées qu’à ta demande.</p>}
+            <div className="table-scroll"><table><thead><tr><th>ENTREPRISE</th><th>VILLE</th><th>CAC DANS LA FICHE</th><th>DATE DE NOMINATION</th><th>SOURCE</th><th><span className="sr-only">Action</span></th></tr></thead><tbody>
+              {pappersFilteredCompanies.map((item, index) => {
+                const detail = pappersDetails[item.siren];
+                const auditors = detail?.auditors ?? [];
+                const cacText = detail ? auditors.length ? auditors.map((auditor) => auditor.name ?? auditor.role).join(", ") : "Non trouvé dans la fiche" : "Fiche non consultée";
+                const appointment = auditors.map((auditor) => auditor.appointmentDate).filter(Boolean).join(", ") || "—";
+                return <tr key={item.siren}><td><div className="company-cell"><div className={`company-avatar company-avatar-${index % 5}`}>{item.name.slice(-2)}</div><div className="company-copy"><strong>{item.name}</strong><span>SIREN {item.siren} · {item.legalForm ?? "Forme juridique non renseignée"}</span></div></div></td><td>{item.postalCode ?? ""} {item.city ?? ""}</td><td><span className={detail && auditors.length ? "cac-name" : "cac-pending"}>{cacText}</span></td><td><span className={appointment === "—" ? "date-pending" : "date-cell"}>{appointment}</span></td><td><span className="source-note">{detail ? "Pappers · fiche consultée" : "Pappers · candidat"}</span></td><td><button className="button button-secondary button-compact" onClick={() => loadPappersDetail(item)} disabled={loadingCompanySiren === item.siren}>{loadingCompanySiren === item.siren ? "Chargement…" : detail ? "Actualiser fiche · 1 crédit" : "Voir fiche · 1 crédit"}</button></td></tr>;
+              })}
+              {pappersCompanies.length === 0 && <tr><td className="empty-row" colSpan={6}>Clique sur « Actualiser les entreprises » pour importer jusqu’à 5 candidates de Montpellier.</td></tr>}
+              {pappersCompanies.length > 0 && pappersFilteredCompanies.length === 0 && <tr><td className="empty-row" colSpan={6}>Aucune entreprise ne correspond à ce filtre.</td></tr>}
+            </tbody></table></div>
+            <div className="table-footer"><span>Les critères de taille servent à présélectionner des candidates ; ils ne confirment pas qu’un mandat CAC est en cours.</span><span className="footer-demo">Source : Pappers</span></div>
+          </section>
 
           <section className="kpi-grid" aria-label="Indicateurs clés">
             <article className="kpi-card"><div className="kpi-top"><span className="kpi-label">Entreprises suivies</span><span className="kpi-icon kpi-icon-blue"><BriefcaseBusiness size={17} /></span></div><div className="kpi-value">119</div><div className="kpi-foot"><span className="trend-positive"><ArrowDown size={13} /> 8,4 %</span><span>sur la période précédente</span></div><div className="kpi-spark spark-blue"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div></article>
