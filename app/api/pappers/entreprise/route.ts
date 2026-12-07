@@ -1,4 +1,6 @@
 type RecordValue = Record<string, unknown>;
+const allowedTestSirens = new Set(["907749501", "992306415"]);
+
 const getText = (r: RecordValue, keys: string[]) => {
   for (const key of keys) if (typeof r[key] === "string" && (r[key] as string).trim()) return (r[key] as string).trim();
   return null;
@@ -11,6 +13,7 @@ export async function POST(request: Request) {
   try { body = await request.json(); } catch { return Response.json({ error: "Demande invalide." }, { status: 400 }); }
   const siren = typeof body.siren === "string" ? [...body.siren].filter((c) => c >= "0" && c <= "9").join("") : "";
   if (siren.length !== 9) return Response.json({ error: "Le SIREN doit contenir 9 chiffres." }, { status: 400 });
+  if (!allowedTestSirens.has(siren)) return Response.json({ error: "Cette fiche n’est pas incluse dans le test Sommières." }, { status: 403 });
 
   let upstream: Response;
   try {
@@ -35,6 +38,13 @@ export async function POST(request: Request) {
   try { data = await upstream.json() as RecordValue; } catch { return Response.json({ error: "Réponse Pappers illisible." }, { status: 502 }); }
   const seat = typeof data.siege === "object" && data.siege ? data.siege as RecordValue : {};
   const representatives = Array.isArray(data.representants) ? data.representants : [];
+  const acts = Array.isArray(data.depots_actes) ? data.depots_actes.filter((entry): entry is RecordValue => typeof entry === "object" && entry !== null).map((act) => {
+    const nestedActs = Array.isArray(act.actes) ? act.actes.filter((entry): entry is RecordValue => typeof entry === "object" && entry !== null) : [];
+    const title = getText(act, ["type", "libelle", "type_acte", "nom_document", "intitule", "description"]) ?? nestedActs.map((entry) => getText(entry, ["type", "libelle", "type_acte", "intitule"])).filter(Boolean).join(" · ") || "Acte déposé";
+    const date = getText(act, ["date_depot", "date_depot_document", "date_acte"]);
+    const token = getText(act, ["token"]);
+    return { title, date, token };
+  }) : [];
   const auditors = representatives
     .filter((entry): entry is RecordValue => typeof entry === "object" && entry !== null)
     .filter((entry) => {
@@ -62,6 +72,7 @@ export async function POST(request: Request) {
       city: getText(seat, ["ville"]),
       postalCode: getText(seat, ["code_postal"]),
       auditors,
+      acts,
     },
     requestCost: upstream.headers.get("X-Request-Cost"),
   });
