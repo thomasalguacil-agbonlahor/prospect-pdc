@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   BriefcaseBusiness,
   Check,
@@ -28,7 +28,7 @@ type PappersDetail = { auditors: Auditor[] };
 type CacFilter = "all" | "found" | "missing" | "unchecked";
 type VerificationStatus = "to_verify" | "cac_confirmed" | "no_cac_found";
 type VerificationRecord = { status: VerificationStatus; endDate: string | null; source: string; verifiedAt: string | null };
-type PriorityFilter = "all" | "near" | "soon" | "unknown" | "past";
+type PriorityFilter = "all" | "near" | "soon" | "unknown" | "past" | "later";
 
 const storageKey = "prospecte-pouya:pappers-montpellier:v1";
 
@@ -135,6 +135,59 @@ export default function Home() {
     }
   }
 
+  function expiryCategory(siren: string): Exclude<PriorityFilter, "all"> {
+    const record = verification[siren];
+    if (!record || record.status !== "cac_confirmed" || !record.endDate) return "unknown";
+    const [year, month, day] = record.endDate.split("-").map(Number);
+    const today = new Date();
+    const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+    const endUtc = Date.UTC(year, month - 1, day);
+    const days = Math.ceil((endUtc - todayUtc) / 86400000);
+    if (days < 0) return "past";
+    if (days <= 183) return "near";
+    if (days <= 365) return "soon";
+    return "later";
+  }
+
+  function expiryLabel(siren: string) {
+    const category = expiryCategory(siren);
+    if (category === "near") return "Échéance proche · moins de 6 mois";
+    if (category === "soon") return "À anticiper · 6 à 12 mois";
+    if (category === "past") return "Date passée · renouvellement à vérifier";
+    if (category === "later") return "Échéance à plus de 12 mois";
+    const record = verification[siren];
+    if (record?.status === "no_cac_found") return "Aucun CAC confirmé dans l’acte";
+    if (record?.status === "cac_confirmed") return "CAC confirmé · date de fin à compléter";
+    return "Échéance à confirmer";
+  }
+
+  function openTracking(item: PappersCandidate) {
+    setEditingSiren(item.siren);
+    const saved = verification[item.siren];
+    setTrackingStatus(saved?.status ?? "to_verify");
+    setTrackingEndDate(saved?.endDate ?? "");
+    setTrackingSource(saved?.source ?? "");
+    setError("");
+  }
+
+  function saveTracking(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingSiren) return;
+    if (trackingStatus !== "to_verify" && !trackingSource.trim()) {
+      setError("Indique la référence de l’acte ou de la source officielle consultée.");
+      return;
+    }
+    const record: VerificationRecord = {
+      status: trackingStatus,
+      endDate: trackingEndDate || null,
+      source: trackingSource.trim(),
+      verifiedAt: trackingStatus === "to_verify" ? null : new Date().toISOString(),
+    };
+    setVerification((previous) => ({ ...previous, [editingSiren]: record }));
+    setEditingSiren(null);
+    setError("");
+  }
+
   const filteredCompanies = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("fr");
     return companies.filter((item) => {
@@ -144,9 +197,10 @@ export default function Home() {
         || cacFilter === "missing" && detail !== undefined && detail.auditors.length === 0
         || cacFilter === "unchecked" && detail === undefined;
       const matchesSearch = !query || [item.name, item.siren, item.city ?? ""].some((value) => value.toLocaleLowerCase("fr").includes(query));
-      return matchesFilter && matchesSearch;
+      const matchesPriority = priorityFilter === "all" || expiryCategory(item.siren) === priorityFilter;
+      return matchesFilter && matchesSearch && matchesPriority;
     });
-  }, [companies, details, cacFilter, search]);
+  }, [companies, details, cacFilter, search, priorityFilter, verification]);
 
   function clearSavedData() {
     window.localStorage.removeItem(storageKey);
