@@ -19,8 +19,7 @@ type PappersCandidate = {
   name: string;
   siren: string;
   legalForm: string | null;
-  postalCode: string | null;
-  city: string | null;
+  postalCode: string | null;\n  city: string | null;\n  departmentCode?: string;\n  departmentName?: string;
   accessTicket: string;
 };
 type Auditor = { role: string; name: string | null; appointmentDate: string | null };
@@ -232,7 +231,7 @@ export default function Home() {
         || cacFilter === "found" && Boolean(detail?.auditors.length)
         || cacFilter === "missing" && detail !== undefined && detail.auditors.length === 0
         || cacFilter === "unchecked" && detail === undefined;
-      const matchesSearch = !query || [item.name, item.siren, item.city ?? ""].some((value) => value.toLocaleLowerCase("fr").includes(query));
+      const matchesSearch = !query || [item.name, item.siren, item.city ?? "", item.departmentCode ?? "", item.departmentName ?? ""].some((value) => value.toLocaleLowerCase("fr").includes(query));
       const matchesPriority = priorityFilter === "all" || priorityFilter === "estimated" ? priorityFilter === "all" || Boolean(estimatedEndDate(item.siren) && expiryCategory(item.siren) === "unknown") : expiryCategory(item.siren) === priorityFilter;
       return matchesFilter && matchesSearch && matchesPriority;
     });
@@ -292,7 +291,7 @@ export default function Home() {
         </nav>
         <div className="sidebar-divider" />
         <div className="sidebar-section-heading"><span>RECHERCHE ACTIVE</span></div>
-        <div className="sidebar-dept selected"><span className="dept-dot">34</span><span>Montpellier · Hérault</span></div>
+        <div className="sidebar-dept selected"><span className="dept-dot">34</span><span>Occitanie · 6 départements</span></div>
         <div className="sidebar-bottom">
           <div className="help-card"><div className="help-icon"><CircleHelp size={16} /></div><div><strong>Source des données</strong><span>Fiches et actes Pappers</span></div><ShieldCheck size={14} /></div>
           <div className="profile-button"><div className="avatar">P</div><div className="profile-copy"><strong>Pouya</strong><span>Prospection CAC</span></div></div>
@@ -302,7 +301,7 @@ export default function Home() {
       <section className="main-panel" id="overview">
         <header className="topbar">
           <div className="breadcrumb"><span>Prospection</span><span className="crumb-slash">/</span><strong>Entreprises</strong></div>
-          <div className="topbar-actions"><div className="search-global"><Search size={16} /><span>Montpellier</span></div><div className="top-avatar">P</div></div>
+          <div className="topbar-actions"><div className="search-global"><Search size={16} /><span>Occitanie · 6 départements</span></div><div className="top-avatar">P</div></div>
         </header>
 
         <div className="content">
@@ -310,11 +309,11 @@ export default function Home() {
             <div>
               <div className="eyebrow">PAPPERS <span className="eyebrow-dot" /> MONTPELLIER</div>
               <h1>Entreprises à prospecter</h1>
-              <p className="page-subtitle">Candidates filtrées par taille · siège social à Montpellier · 5 résultats maximum</p>
+              <p className="page-subtitle">Entreprises actives par siège social · 5 résultats maximum dans chacun des 6 départements</p>
             </div>
             <div className="heading-actions">
               <button className="button button-primary" onClick={refreshCompanies} disabled={refreshing}>
-                <RefreshCw size={15} />{refreshing ? "Actualisation…" : "Actualiser les entreprises · max 0,6 crédit"}
+                <RefreshCw size={15} />{refreshing ? "Actualisation…" : "Actualiser · jusqu’à 30 entreprises · max 3,6 crédits"}
               </button>
               <button className="button button-secondary" onClick={exportCsv} disabled={companies.length === 0}>Exporter CSV</button>
             </div>
@@ -376,14 +375,14 @@ export default function Home() {
 
           <section className="panel table-panel" id="companies">
             <div className="table-heading">
-              <div><div className="table-title-line"><h2>Liste Pappers · Montpellier</h2><span className="table-count">{filteredCompanies.length} résultat{filteredCompanies.length > 1 ? "s" : ""}</span></div><p>Chiffre d’affaires ≥ 10 M€ ou effectif ≥ 50 salariés · recherche actualisée à la demande</p></div>
+              <div><div className="table-title-line"><h2>Liste Pappers · Occitanie</h2><span className="table-count">{filteredCompanies.length} résultat{filteredCompanies.length > 1 ? "s" : ""}</span></div><p>Jusqu’à 5 entreprises par département · CA ≥ 10 M€ ou effectif ciblé</p></div>
               <button className="button button-primary button-compact" onClick={refreshCompanies} disabled={refreshing}><RefreshCw size={14} />{refreshing ? "Mise à jour…" : "Actualiser"}</button>
             </div>
             <div className="filter-toolbar">
               <label className="table-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Entreprise, SIREN, ville…" /></label>
               <div className="status-filter"><Filter size={14} /><select aria-label="Filtrer selon les CAC" value={cacFilter} onChange={(event) => setCacFilter(event.target.value as CacFilter)}><option value="all">Tous les résultats CAC</option><option value="found">CAC indiqué / confirmé</option><option value="missing">CAC à vérifier</option><option value="unchecked">Fiche non consultée</option></select><ChevronDown size={13} /></div>
               <div className="status-filter"><Clock3 size={14} /><select aria-label="Filtrer par échéance" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value as PriorityFilter)}><option value="all">Toutes les échéances</option><option value="near">Proche · moins de 6 mois</option><option value="soon">À anticiper · 6 à 12 mois</option><option value="unknown">Date à confirmer</option><option value="past">Date passée · à vérifier</option><option value="later">Plus de 12 mois · confirmé</option><option value="estimated">Estimation indicative à confirmer</option></select><ChevronDown size={13} /></div>
-              <span className="result-hint">Recherche ≤ 0,6 crédit · Fiche 1 crédit</span>
+              <span className="result-hint">Recherche ≤ 3,6 crédits · Fiche 1 crédit</span>
             </div>
             {error && <p role="alert" style={{ margin: "12px 17px", color: "#a33131", background: "#fff1f0", border: "1px solid #f1c9c6", padding: 10, borderRadius: 6 }}>{error}</p>}
             {lastUpdated && <p style={{ margin: "10px 17px", color: "#87979d", fontSize: 9 }}>Dernière actualisation : {new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(lastUpdated))}{requestCost ? " · " + Number(requestCost).toFixed(1) + " crédit(s)" : ""}.</p>}
@@ -402,7 +401,7 @@ export default function Home() {
                 const category = expiryCategory(item.siren);
                 return <tr key={item.siren}>
                   <td><div className="company-cell"><div className={"company-avatar company-avatar-" + (index % 5)}>{item.name.slice(-2)}</div><div className="company-copy"><strong>{item.name}</strong><span>SIREN {item.siren} · {item.legalForm ?? "Forme juridique non renseignée"}</span></div></div></td>
-                  <td>{item.postalCode ?? ""} {item.city ?? ""}</td>
+                  <td>{item.postalCode ?? ""} {item.city ?? ""}<span className="source-note" style={{ display: "block" }}>{item.departmentCode ? item.departmentCode + " · " + item.departmentName : ""}</span></td>
                   <td><span className={auditors.length || record?.status === "cac_confirmed" ? "cac-name" : "cac-pending"}>{cacText}</span></td>
                   <td><span className={appointment === "—" ? "date-pending" : "date-cell"}>{appointment}</span></td>
                   <td><div className="status-wrap"><span className={info.verified && category === "near" ? "status-badge status-soon" : info.verified && category === "soon" ? "status-badge status-review" : info.date ? "status-badge status-review" : "date-pending"}>{info.date ? (info.verified ? "Fin confirmée : " : "Fin estimée : ") + endDate : "Fin à confirmer"}</span><span className="source-note">{expiryLabel(item.siren)}</span></div></td>
@@ -410,7 +409,7 @@ export default function Home() {
                   <td><div style={{ display: "grid", gap: 5, justifyItems: "end" }}><button className="button button-secondary button-compact" onClick={() => loadCompanyDetail(item)} disabled={loadingSiren === item.siren || !isTicketActive(item.accessTicket)}>{loadingSiren === item.siren ? "Chargement…" : !isTicketActive(item.accessTicket) ? "Actualiser la liste d’abord" : detail ? "Actualiser fiche · 1 crédit" : "Voir fiche · 1 crédit"}</button><button className="button button-secondary button-compact" onClick={() => openTracking(item)}>Gérer le suivi</button></div></td>
                 </tr>;
               })}
-              {companies.length === 0 && <tr><td className="empty-row" colSpan={7}>Clique sur « Actualiser les entreprises » pour importer jusqu’à 5 candidates de Montpellier.</td></tr>}
+              {companies.length === 0 && <tr><td className="empty-row" colSpan={7}>Clique sur « Actualiser les entreprises » pour importer jusqu’à 5 entreprises dans chacun des 6 départements.</td></tr>}
               {companies.length > 0 && filteredCompanies.length === 0 && <tr><td className="empty-row" colSpan={7}>Aucune entreprise ne correspond à ces filtres.</td></tr>}
             </tbody></table></div>
             {editingSiren && <div role="presentation" onClick={() => setEditingSiren(null)} style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(13, 30, 40, .48)", display: "flex", alignItems: "center", justifyContent: "center", padding: 18 }}>
