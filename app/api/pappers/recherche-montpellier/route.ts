@@ -3,16 +3,19 @@ import { createTestTicket } from "../access";
 type RecordValue = Record<string, unknown>;
 const stringValue = (value: unknown) => typeof value === "string" ? value : null;
 
-async function search(params: URLSearchParams, apiKey: string) {
+async function search(params: URLSearchParams, apiKey: string, forceRefresh: boolean) {
   return fetch(`https://api.pappers.fr/v2/recherche?${params}`, {
     headers: { "api-key": apiKey, Accept: "application/json" },
-    next: { revalidate: 21600 },
+    ...(forceRefresh ? { cache: "no-store" as const } : { next: { revalidate: 21600 } }),
   });
 }
 
-export async function POST() {
+export async function POST(request: Request) {
   const apiKey = process.env.PAPPERS_API_KEY;
   if (!apiKey) return Response.json({ error: "Clé Pappers absente de la configuration Vercel." }, { status: 503 });
+
+  let forceRefresh = false;
+  try { const body = await request.json() as { forceRefresh?: unknown }; forceRefresh = body.forceRefresh === true; } catch { /* empty POST is allowed */ }
 
   const base = {
     bases: "entreprises",
@@ -29,7 +32,7 @@ export async function POST() {
 
   let responses: Response[];
   try {
-    responses = await Promise.all(searches.map((params) => search(params, apiKey)));
+    responses = await Promise.all(searches.map((params) => search(params, apiKey, forceRefresh)));
   } catch {
     return Response.json({ error: "Pappers est momentanément inaccessible." }, { status: 502 });
   }
