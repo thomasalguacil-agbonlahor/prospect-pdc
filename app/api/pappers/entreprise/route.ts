@@ -10,17 +10,18 @@ const getText = (r: RecordValue, keys: string[]) => {
 export async function POST(request: Request) {
   const apiKey = process.env.PAPPERS_API_KEY;
   if (!apiKey) return Response.json({ error: "Clé Pappers absente de la configuration Vercel." }, { status: 503 });
-  let body: { siren?: unknown; ticket?: unknown };
+  let body: { siren?: unknown; ticket?: unknown; forceRefresh?: unknown };
   try { body = await request.json(); } catch { return Response.json({ error: "Demande invalide." }, { status: 400 }); }
   const siren = typeof body.siren === "string" ? [...body.siren].filter((c) => c >= "0" && c <= "9").join("") : "";
   if (siren.length !== 9) return Response.json({ error: "Le SIREN doit contenir 9 chiffres." }, { status: 400 });
   if (typeof body.ticket !== "string" || !isValidTestTicket(siren, body.ticket, apiKey)) return Response.json({ error: "Cette fiche ne fait pas partie des résultats récents du test Montpellier." }, { status: 403 });
 
+  const forceRefresh = body.forceRefresh === true;
   let upstream: Response;
   try {
     upstream = await fetch(`https://api.pappers.fr/v2/entreprise?siren=${encodeURIComponent(siren)}`, {
       headers: { "api-key": apiKey, Accept: "application/json" },
-      next: { revalidate: 21600 },
+      ...(forceRefresh ? { cache: "no-store" as const } : { next: { revalidate: 21600 } }),
     });
   } catch {
     return Response.json({ error: "Pappers est momentanément inaccessible." }, { status: 502 });
@@ -77,5 +78,6 @@ export async function POST(request: Request) {
       acts,
     },
     requestCost: upstream.headers.get("X-Request-Cost"),
+    refreshedAt: new Date().toISOString(),
   });
 }
