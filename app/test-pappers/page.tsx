@@ -9,6 +9,7 @@ type ListedCompany = {
   postalCode: string | null;
   city: string | null;
 };
+type MatchingDocument = { title: string; date: string | null; token: string | null };
 type CompanyDetail = {
   name: string | null;
   siren: string;
@@ -27,6 +28,9 @@ export default function PappersTestPage() {
   const [company, setCompany] = useState<CompanyDetail | null>(null);
   const [searchCost, setSearchCost] = useState<string | null>(null);
   const [detailCost, setDetailCost] = useState<string | null>(null);
+  const [matchingDocuments, setMatchingDocuments] = useState<MatchingDocument[]>([]);
+  const [documentSearchCost, setDocumentSearchCost] = useState<string | null>(null);
+  const [documentSearchDone, setDocumentSearchDone] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -38,6 +42,9 @@ export default function PappersTestPage() {
     setCompany(null);
     setSearchCost(null);
     setDetailCost(null);
+    setMatchingDocuments([]);
+    setDocumentSearchCost(null);
+    setDocumentSearchDone(false);
     try {
       const response = await fetch("/api/pappers/recherche-sommieres", {
         method: "POST",
@@ -49,6 +56,30 @@ export default function PappersTestPage() {
       setSearchCost(result.requestCost ?? null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "La recherche a échoué.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function searchActMentions(siren: string) {
+    setLoading(true);
+    setError("");
+    setMatchingDocuments([]);
+    setDocumentSearchCost(null);
+    setDocumentSearchDone(false);
+    try {
+      const response = await fetch("/api/pappers/recherche-actes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ siren }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "La recherche dans les actes a échoué.");
+      setMatchingDocuments(result.documents ?? []);
+      setDocumentSearchCost(result.requestCost ?? null);
+      setDocumentSearchDone(true);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "La recherche dans les actes a échoué.");
     } finally {
       setLoading(false);
     }
@@ -115,7 +146,14 @@ export default function PappersTestPage() {
             {company.auditors.length ? <ul style={{ paddingLeft: 21, color: "#47566b", lineHeight: 1.7 }}>
               {company.auditors.map((auditor, index) => <li key={index}>{auditor.role}{auditor.name ? ` — ${auditor.name}` : ""}{auditor.appointmentDate ? ` · date indiquée : ${auditor.appointmentDate}` : " · date de nomination non fournie dans ce champ"}</li>)}
             </ul> : <p style={{ color: "#65748b" }}>Aucun CAC n’a été identifié dans les représentants renvoyés. Sa nomination ou sa date peut apparaître dans un acte déposé ; la fiche seule ne suffit pas toujours.</p>}
-            <h3 style={{ fontSize: 17, margin: "24px 0 10px" }}>Actes déposés par l’entreprise</h3>
+            <h3 style={{ fontSize: 17, margin: "24px 0 10px" }}>Chercher le CAC dans les actes</h3>
+            <p style={{ color: "#65748b", lineHeight: 1.55, marginTop: 0 }}>La recherche parcourt le texte des documents et affiche au plus 5 résultats. Elle peut coûter jusqu’à 0,5 crédit. Ouvrir un PDF coûte jusqu’à 3 crédits.</p>
+            <button disabled={loading} type="button" onClick={() => searchActMentions(company.siren)} style={{ ...buttonStyle, opacity: loading ? 0.65 : 1, cursor: loading ? "wait" : "pointer" }}>{loading ? "Recherche en cours…" : "Rechercher « commissaire aux comptes »"}</button>
+            {documentSearchDone && <section style={{ marginTop: 15, padding: 14, borderRadius: 10, background: "#f4f7fb" }}>
+              <strong>Résultats de la recherche dans les actes{documentSearchCost ? ` · ${documentSearchCost} crédit(s)` : ""}</strong>
+              {matchingDocuments.length ? <ul style={{ paddingLeft: 21, lineHeight: 1.8 }}>{matchingDocuments.map((doc, index) => <li key={`${doc.token ?? doc.title}-${index}`}>{doc.title}{doc.date ? ` · déposé le ${doc.date}` : ""}{doc.token ? <> · <a href={`/api/pappers/document?siren=${encodeURIComponent(company.siren)}&token=${encodeURIComponent(doc.token)}`} target="_blank" rel="noreferrer" style={{ color: "#1d4f91", fontWeight: 700 }}>Ouvrir le PDF · jusqu’à 3 crédits</a></> : ""}</li>)}</ul> : <p style={{ color: "#65748b", marginBottom: 0 }}>Aucun document correspondant à ces mots n’a été trouvé.</p>}
+            </section>}
+            <h3 style={{ fontSize: 17, margin: "24px 0 10px" }}>Tous les actes déposés</h3>
             {company.acts.length ? <ul style={{ paddingLeft: 21, color: "#47566b", lineHeight: 1.8 }}>
               {company.acts.map((act, index) => <li key={`${act.token ?? act.title}-${index}`}>
                 {act.title}{act.date ? ` · déposé le ${act.date}` : ""}{act.token ? <> · <a href={`/api/pappers/document?siren=${encodeURIComponent(company.siren)}&token=${encodeURIComponent(act.token)}`} target="_blank" rel="noreferrer" style={{ color: "#1d4f91", fontWeight: 700 }}>Ouvrir le PDF · jusqu’à 3 crédits</a></> : ""}
