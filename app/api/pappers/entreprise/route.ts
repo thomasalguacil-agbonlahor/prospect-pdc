@@ -1,5 +1,6 @@
+import { isValidTestTicket } from "../access";
+
 type RecordValue = Record<string, unknown>;
-const allowedTestSirens = new Set(["907749501", "992306415"]);
 
 const getText = (r: RecordValue, keys: string[]) => {
   for (const key of keys) if (typeof r[key] === "string" && (r[key] as string).trim()) return (r[key] as string).trim();
@@ -9,11 +10,11 @@ const getText = (r: RecordValue, keys: string[]) => {
 export async function POST(request: Request) {
   const apiKey = process.env.PAPPERS_API_KEY;
   if (!apiKey) return Response.json({ error: "Clé Pappers absente de la configuration Vercel." }, { status: 503 });
-  let body: { siren?: unknown };
+  let body: { siren?: unknown; ticket?: unknown };
   try { body = await request.json(); } catch { return Response.json({ error: "Demande invalide." }, { status: 400 }); }
   const siren = typeof body.siren === "string" ? [...body.siren].filter((c) => c >= "0" && c <= "9").join("") : "";
   if (siren.length !== 9) return Response.json({ error: "Le SIREN doit contenir 9 chiffres." }, { status: 400 });
-  if (!allowedTestSirens.has(siren)) return Response.json({ error: "Cette fiche n’est pas incluse dans le test Sommières." }, { status: 403 });
+  if (typeof body.ticket !== "string" || !isValidTestTicket(siren, body.ticket, apiKey)) return Response.json({ error: "Cette fiche ne fait pas partie des résultats récents du test Montpellier." }, { status: 403 });
 
   let upstream: Response;
   try {
