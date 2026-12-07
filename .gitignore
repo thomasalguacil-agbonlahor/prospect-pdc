@@ -1,0 +1,22 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Node
+node_modules/
+.next/
+dist/
+
+# Local data and generated exports
+data/exports/*
+!data/exports/README.md
+
+# OS/editor
+.DS_Store
+.vscode/
