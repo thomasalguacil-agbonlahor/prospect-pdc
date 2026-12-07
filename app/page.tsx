@@ -28,9 +28,16 @@ type PappersDetail = { auditors: Auditor[] };
 type CacFilter = "all" | "found" | "missing" | "unchecked";
 type VerificationStatus = "to_verify" | "cac_confirmed" | "no_cac_found";
 type VerificationRecord = { status: VerificationStatus; endDate: string | null; source: string; verifiedAt: string | null };
-type PriorityFilter = "all" | "near" | "soon" | "unknown" | "past" | "later";
+type PriorityFilter = "all" | "near" | "soon" | "unknown" | "past" | "later" | "estimated";
 
 const storageKey = "prospecte-pouya:pappers-montpellier:v1";
+
+function formatLongDate(value: string) {
+  const normalized = value.slice(0, 10);
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(normalized)) return value;
+  const [year, month, day] = normalized.split("-").map(Number);
+  return new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, day)));
+}
 
 function isTicketActive(ticket: string) {
   const expirySeconds = Number(ticket.split(".")[0]);
@@ -135,10 +142,8 @@ export default function Home() {
     }
   }
 
-  function expiryCategory(siren: string): Exclude<PriorityFilter, "all"> {
-    const record = verification[siren];
-    if (!record || record.status !== "cac_confirmed" || !record.endDate) return "unknown";
-    const [year, month, day] = record.endDate.split("-").map(Number);
+  function categoryForDate(dateValue: string): Exclude<PriorityFilter, "all" | "estimated"> {
+    const [year, month, day] = dateValue.split("-").map(Number);
     const today = new Date();
     const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
     const endUtc = Date.UTC(year, month - 1, day);
@@ -149,16 +154,47 @@ export default function Home() {
     return "later";
   }
 
-  function expiryLabel(siren: string) {
-    const category = expiryCategory(siren);
-    if (category === "near") return "Échéance proche · moins de 6 mois";
-    if (category === "soon") return "À anticiper · 6 à 12 mois";
-    if (category === "past") return "Date passée · renouvellement à vérifier";
-    if (category === "later") return "Échéance à plus de 12 mois";
+  function estimatedEndDate(siren: string): string | null {
+    const appointmentDates = [...new Set((details[siren]?.auditors ?? []).map((auditor) => auditor.appointmentDate).filter((value): value is string => Boolean(value && /^\\d{4}-\\d{2}-\\d{2}/.test(value))))];
+    const estimates = appointmentDates.map((value) => {
+      const [year, month, day] = value.slice(0, 10).split("-").map(Number);
+      return new Date(Date.UTC(year + 6, month - 1, day)).toISOString().slice(0, 10);
+    }).sort();
+    if (!estimates.length) return null;
+    const today = new Date().toISOString().slice(0, 10);
+    return estimates.find((date) => date >= today) ?? estimates[estimates.length - 1];
+  }
+
+  function endDateInfo(siren: string) {
     const record = verification[siren];
-    if (record?.status === "no_cac_found") return "Aucun CAC confirmé dans l’acte";
+    if (record?.status === "cac_confirmed" && record.endDate) return { date: record.endDate, verified: true };
+    return { date: estimatedEndDate(siren), verified: false };
+  }
+
+  function expiryCategory(siren: string): Exclude<PriorityFilter, "all" | "estimated"> {
+    const record = verification[siren];
+    if (!record || record.status !== "cac_confirmed" || !record.endDate) return "unknown";
+    return categoryForDate(record.endDate);
+  }
+
+  function contactPriority(siren: string) {
+    const info = endDateInfo(siren);
+    if (!info.date) return "Date à confirmer";
+    const category = categoryForDate(info.date);
+    const timing = category === "near" ? "Échéance proche · moins de 6 mois"
+      : category === "soon" ? "À anticiper · 6 à 12 mois"
+      : category === "past" ? "Échéance théorique passée · renouvellement à vérifier"
+      : "Échéance à plus de 12 mois";
+    return info.verified ? timing : "Estimation indicative · " + timing.toLocaleLowerCase("fr");
+  }
+
+  function expiryLabel(siren: string) {
+    const record = verification[siren];
+    if (record?.status === "no_cac_found") return "Acte vérifié · aucun CAC trouvé";
+    if (record?.status === "cac_confirmed" && record.endDate) return contactPriority(siren);
     if (record?.status === "cac_confirmed") return "CAC confirmé · date de fin à compléter";
-    return "Échéance à confirmer";
+    const estimate = estimatedEndDate(siren);
+    return estimate ? "Estimation 6 ans à confirmer · " + contactPriority(siren) : "Échéance à confirmer";
   }
 
   function openTracking(item: PappersCandidate) {
@@ -197,7 +233,7 @@ export default function Home() {
         || cacFilter === "missing" && detail !== undefined && detail.auditors.length === 0
         || cacFilter === "unchecked" && detail === undefined;
       const matchesSearch = !query || [item.name, item.siren, item.city ?? ""].some((value) => value.toLocaleLowerCase("fr").includes(query));
-      const matchesPriority = priorityFilter === "all" || expiryCategory(item.siren) === priorityFilter;
+      const matchesPriority = priorityFilter === "all" || priorityFilter === "estimated" ? priorityFilter === "all" || Boolean(estimatedEndDate(item.siren) && expiryCategory(item.siren) === "unknown") : expiryCategory(item.siren) === priorityFilter;
       return matchesFilter && matchesSearch && matchesPriority;
     });
   }, [companies, details, cacFilter, search, priorityFilter, verification]);
@@ -229,7 +265,7 @@ export default function Home() {
       const auditors = details[item.siren]?.auditors ?? [];
       return [item.name, item.siren, item.legalForm ?? "", item.postalCode ?? "", item.city ?? "",
         auditors.length ? auditors.map((auditor) => auditor.name ?? auditor.role).join(", ") : details[item.siren] ? "Non trouvé dans la fiche" : "Fiche non consultée",
-        auditors.map((auditor) => auditor.appointmentDate ?? "").filter(Boolean).join(", "),
+        auditors.map((auditor) => auditor.appointmentDate ?? "").filter(Boolean).map(formatLongDate).join(", "),
         verification[item.siren]?.status === "cac_confirmed" ? "CAC confirmé dans l’acte" : verification[item.siren]?.status === "no_cac_found" ? "Acte vérifié · aucun CAC trouvé" : "À vérifier",
         verification[item.siren]?.endDate ?? "", expiryLabel(item.siren), verification[item.siren]?.source ?? "", verification[item.siren]?.verifiedAt ?? ""];
     });
@@ -298,9 +334,9 @@ export default function Home() {
                 {companiesWithCac.map((item) => {
                   const auditors = details[item.siren]?.auditors ?? [];
                   const names = auditors.map((auditor) => auditor.name ?? auditor.role).join(", ") || "CAC confirmé dans l’acte";
-                  const dates = auditors.map((auditor) => auditor.appointmentDate).filter(Boolean).join(", ");
+                  const dates = [...new Set(auditors.map((auditor) => auditor.appointmentDate).filter((value): value is string => Boolean(value)))].map(formatLongDate).join(", ");
                   const record = verification[item.siren];
-                  return <div className="attention-item" key={item.siren}><span className="attention-symbol green"><Check size={14} /></span><div className="attention-copy"><strong>{item.name}</strong><span>{names}{dates ? " · nomination indiquée : " + dates : ""}</span><span>{record?.status === "cac_confirmed" && record.endDate ? "Priorité de contact : " + expiryLabel(item.siren) + " · fin " + new Date(record.endDate + "T00:00:00").toLocaleDateString("fr-FR") : "Priorité de contact : date à confirmer"}</span></div><button className="row-action" aria-label={"Gérer le suivi de " + item.name} onClick={() => openTracking(item)}><Clock3 size={14} /></button></div>;
+                  return <div className="attention-item" key={item.siren}><span className="attention-symbol green"><Check size={14} /></span><div className="attention-copy"><strong>{item.name}</strong><span>{names}{dates ? " · nomination indiquée : " + dates : ""}</span><span>{endDateInfo(item.siren).date ? "Priorité de contact : " + contactPriority(item.siren) + " · fin " + (endDateInfo(item.siren).verified ? "" : "estimée ") + formatLongDate(endDateInfo(item.siren).date!) : "Priorité de contact : date à confirmer"}</span></div><button className="row-action" aria-label={"Gérer le suivi de " + item.name} onClick={() => openTracking(item)}><Clock3 size={14} /></button></div>;
                 })}
                 {companiesWithCac.length === 0 && <div className="attention-item"><span className="attention-symbol green"><Check size={14} /></span><div className="attention-copy"><strong>Aucun CAC chargé pour l’instant</strong><span>Consulte une fiche Pappers pour alimenter cet encart.</span></div></div>}
               </div>
@@ -329,7 +365,7 @@ export default function Home() {
             <div className="filter-toolbar">
               <label className="table-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Entreprise, SIREN, ville…" /></label>
               <div className="status-filter"><Filter size={14} /><select aria-label="Filtrer selon les CAC" value={cacFilter} onChange={(event) => setCacFilter(event.target.value as CacFilter)}><option value="all">Tous les résultats CAC</option><option value="found">CAC indiqué / confirmé</option><option value="missing">CAC à vérifier</option><option value="unchecked">Fiche non consultée</option></select><ChevronDown size={13} /></div>
-              <div className="status-filter"><Clock3 size={14} /><select aria-label="Filtrer par échéance" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value as PriorityFilter)}><option value="all">Toutes les échéances</option><option value="near">Proche · moins de 6 mois</option><option value="soon">À anticiper · 6 à 12 mois</option><option value="unknown">Date à confirmer</option><option value="past">Date passée · à vérifier</option><option value="later">Plus de 12 mois</option></select><ChevronDown size={13} /></div>
+              <div className="status-filter"><Clock3 size={14} /><select aria-label="Filtrer par échéance" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value as PriorityFilter)}><option value="all">Toutes les échéances</option><option value="near">Proche · moins de 6 mois</option><option value="soon">À anticiper · 6 à 12 mois</option><option value="unknown">Date à confirmer</option><option value="past">Date passée · à vérifier</option><option value="later">Plus de 12 mois · confirmé</option><option value="estimated">Estimation indicative à confirmer</option></select><ChevronDown size={13} /></div>
               <span className="result-hint">Recherche ≤ 0,6 crédit · Fiche 1 crédit</span>
             </div>
             {error && <p role="alert" style={{ margin: "12px 17px", color: "#a33131", background: "#fff1f0", border: "1px solid #f1c9c6", padding: 10, borderRadius: 6 }}>{error}</p>}
@@ -344,14 +380,15 @@ export default function Home() {
                   : record?.status === "no_cac_found" ? "Acte contrôlé · aucun CAC trouvé"
                   : detail ? "Non trouvé dans la fiche" : "Fiche non consultée";
                 const appointment = auditors.map((auditor) => auditor.appointmentDate).filter(Boolean).join(", ") || "—";
-                const endDate = record?.endDate ? new Date(record.endDate + "T00:00:00").toLocaleDateString("fr-FR") : "—";
+                const info = endDateInfo(item.siren);
+                const endDate = info.date ? formatLongDate(info.date) : "—";
                 const category = expiryCategory(item.siren);
                 return <tr key={item.siren}>
                   <td><div className="company-cell"><div className={"company-avatar company-avatar-" + (index % 5)}>{item.name.slice(-2)}</div><div className="company-copy"><strong>{item.name}</strong><span>SIREN {item.siren} · {item.legalForm ?? "Forme juridique non renseignée"}</span></div></div></td>
                   <td>{item.postalCode ?? ""} {item.city ?? ""}</td>
                   <td><span className={auditors.length || record?.status === "cac_confirmed" ? "cac-name" : "cac-pending"}>{cacText}</span></td>
                   <td><span className={appointment === "—" ? "date-pending" : "date-cell"}>{appointment}</span></td>
-                  <td><span className={category === "near" ? "status-badge status-soon" : category === "soon" ? "status-badge status-review" : "date-pending"}>{endDate === "—" ? expiryLabel(item.siren) : endDate + " · " + expiryLabel(item.siren)}</span></td>
+                  <td><span className={category === "near" ? "status-badge status-soon" : category === "soon" ? "status-badge status-review" : info.date ? "status-badge status-review" : "date-pending"}>{endDate === "—" ? expiryLabel(item.siren) : (info.verified ? endDate : "Estimée " + endDate) + " · " + expiryLabel(item.siren)}</span></td>
                   <td><span className="source-note">{record?.source || "Pappers"}{record?.verifiedAt ? " · vérifié " + new Date(record.verifiedAt).toLocaleDateString("fr-FR") : ""}</span></td>
                   <td><div style={{ display: "grid", gap: 5, justifyItems: "end" }}><button className="button button-secondary button-compact" onClick={() => loadCompanyDetail(item)} disabled={loadingSiren === item.siren || !isTicketActive(item.accessTicket)}>{loadingSiren === item.siren ? "Chargement…" : !isTicketActive(item.accessTicket) ? "Actualiser la liste d’abord" : detail ? "Actualiser fiche · 1 crédit" : "Voir fiche · 1 crédit"}</button><button className="button button-secondary button-compact" onClick={() => openTracking(item)}>Gérer le suivi</button></div></td>
                 </tr>;
