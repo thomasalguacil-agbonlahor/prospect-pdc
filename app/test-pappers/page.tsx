@@ -110,18 +110,30 @@ export default function PappersTestPage() {
       const response = await fetch("/api/pappers/entreprise", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ siren, ticket }),
+        cache: forceRefresh ? "no-store" : "default",
+        body: JSON.stringify({ siren, ticket, forceRefresh }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "La fiche n’a pas pu être récupérée.");
       setCompany(result.company);
-      setDetailCost(result.requestCost ?? null);
+      setDetailCost(result.requestCost ?? (forceRefresh ? "1" : null));
+      setDetailRefreshedAt(result.refreshedAt ?? new Date().toISOString());
+      setCacStatusBySiren((previous) => ({ ...previous, [siren]: Array.isArray(result.company?.auditors) && result.company.auditors.length > 0 }));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "La fiche n’a pas pu être récupérée.");\n      if (!forceRefresh) setCompany(null);
+      setError(reason instanceof Error ? reason.message : "La fiche n’a pas pu être récupérée.");
+      if (!forceRefresh) setCompany(null);
     } finally {
       setLoading(false);
     }
   }
+
+  const visibleCompanies = companies.filter((item) => {
+    const status = cacStatusBySiren[item.siren];
+    if (cacFilter === "found") return status === true;
+    if (cacFilter === "missing") return status === false;
+    if (cacFilter === "unchecked") return status === undefined;
+    return true;
+  });
 
   return (
     <main style={{ minHeight: "100vh", background: "#f4f6fa", padding: "48px 20px", color: "#172033", fontFamily: "Arial, sans-serif" }}>
@@ -139,12 +151,21 @@ export default function PappersTestPage() {
           {error && <p role="alert" style={{ marginTop: 20, color: "#a33131", background: "#fff1f0", border: "1px solid #f1c9c6", borderRadius: 10, padding: 14 }}>{error}</p>}
           {companies.length > 0 && <section style={{ marginTop: 26, borderTop: "1px solid #e7ebf1", paddingTop: 22 }}>
             <div style={{ color: "#56735f", fontSize: 12, fontWeight: 700, letterSpacing: ".1em" }}>RÉSULTATS PAPPERS{searchCost ? ` · COÛT ${searchCost} CRÉDIT(S)` : " · 5 RÉSULTATS MAXIMUM"}</div>
-            <h2 style={{ fontSize: 21, margin: "9px 0 14px" }}>{companies.length} entreprise{companies.length > 1 ? "s" : ""} affichée{companies.length > 1 ? "s" : ""}</h2>
+            <h2 style={{ fontSize: 21, margin: "9px 0 14px" }}>{visibleCompanies.length} entreprise{visibleCompanies.length > 1 ? "s" : ""} affichée{visibleCompanies.length > 1 ? "s" : ""}</h2>
+            <label style={{ display: "grid", gap: 7, maxWidth: 360, color: "#47566b", fontSize: 13, fontWeight: 700, marginBottom: 14 }}>Filtrer selon le CAC dans la fiche
+              <select value={cacFilter} onChange={(event) => setCacFilter(event.target.value as CacFilter)} style={inputStyle}>
+                <option value="all">Toutes les entreprises</option>
+                <option value="found">CAC indiqué dans la fiche</option>
+                <option value="missing">CAC non trouvé dans la fiche</option>
+                <option value="unchecked">Fiche non consultée</option>
+              </select>
+            </label>
             <div style={{ display: "grid", gap: 10 }}>
-              {companies.map((item) => <article key={item.siren} style={{ display: "flex", gap: 16, justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", padding: 16, border: "1px solid #e1e7ef", borderRadius: 12 }}>
+              {visibleCompanies.map((item) => <article key={item.siren} style={{ display: "flex", gap: 16, justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", padding: 16, border: "1px solid #e1e7ef", borderRadius: 12 }}>
                 <div>
                   <strong>{item.name}</strong>
-                  <div style={{ color: "#65748b", fontSize: 13, marginTop: 5 }}>SIREN {item.siren}{item.legalForm ? ` · ${item.legalForm}` : ""}{item.city ? ` · ${item.postalCode ?? ""} ${item.city}` : ""}</div>\n                  <div style={{ color: cacStatusBySiren[item.siren] === true ? "#28734c" : cacStatusBySiren[item.siren] === false ? "#8a5a18" : "#65748b", fontSize: 12, marginTop: 7, fontWeight: 700 }}>{cacStatusBySiren[item.siren] === true ? "CAC indiqué dans la fiche" : cacStatusBySiren[item.siren] === false ? "CAC non trouvé dans la fiche" : "Fiche non consultée"}</div>
+                  <div style={{ color: "#65748b", fontSize: 13, marginTop: 5 }}>SIREN {item.siren}{item.legalForm ? ` · ${item.legalForm}` : ""}{item.city ? ` · ${item.postalCode ?? ""} ${item.city}` : ""}</div>
+                  <div style={{ color: cacStatusBySiren[item.siren] === true ? "#28734c" : cacStatusBySiren[item.siren] === false ? "#8a5a18" : "#65748b", fontSize: 12, marginTop: 7, fontWeight: 700 }}>{cacStatusBySiren[item.siren] === true ? "CAC indiqué dans la fiche" : cacStatusBySiren[item.siren] === false ? "CAC non trouvé dans la fiche" : "Fiche non consultée"}</div>
                 </div>
                 <button disabled={loading} type="button" onClick={() => showDetails(item.siren, item.accessTicket)} style={{ ...buttonStyle, padding: "10px 13px", background: "#fff", color: "#1d4f91", border: "1px solid #b9c9de" }}>Voir la fiche · 1 crédit</button>
               </article>)}
@@ -153,7 +174,9 @@ export default function PappersTestPage() {
           {companies.length === 0 && searchCost !== null && <p style={{ marginTop: 20, color: "#65748b" }}>Aucune entreprise répondant aux critères n’a été trouvée dans Montpellier.</p>}
           {company && <article style={{ marginTop: 26, borderTop: "1px solid #e7ebf1", paddingTop: 22 }}>
             <div style={{ color: "#56735f", fontSize: 12, fontWeight: 700, letterSpacing: ".1em" }}>FICHE DÉTAILLÉE{detailCost ? ` · COÛT ${detailCost} CRÉDIT(S)` : ""}</div>
-            <h2 style={{ fontSize: 23, margin: "9px 0 14px" }}>{company.name ?? "Entreprise sans dénomination disponible"}</h2>\n            <button disabled={loading} type="button" onClick={() => activeTicket && showDetails(company.siren, activeTicket, true)} style={{ ...buttonStyle, background: loading ? "#8da2bd" : "#fff", color: "#1d4f91", border: "1px solid #b9c9de", marginBottom: 12, cursor: loading ? "wait" : "pointer" }}>{loading ? "Actualisation en cours…" : "Actualiser la fiche · 1 crédit"}</button>\n            {detailRefreshedAt && <p style={{ color: "#7b8797", fontSize: 12, margin: "0 0 14px" }}>Données récupérées le {new Date(detailRefreshedAt).toLocaleString("fr-FR")}{detailCost ? ` · coût ${detailCost} crédit(s)` : ""}.</p>}
+            <h2 style={{ fontSize: 23, margin: "9px 0 14px" }}>{company.name ?? "Entreprise sans dénomination disponible"}</h2>
+            <button disabled={loading} type="button" onClick={() => activeTicket && showDetails(company.siren, activeTicket, true)} style={{ ...buttonStyle, background: loading ? "#8da2bd" : "#fff", color: "#1d4f91", border: "1px solid #b9c9de", marginBottom: 12, cursor: loading ? "wait" : "pointer" }}>{loading ? "Actualisation en cours…" : "Actualiser la fiche · 1 crédit"}</button>
+            {detailRefreshedAt && <p style={{ color: "#7b8797", fontSize: 12, margin: "0 0 14px" }}>Données récupérées le {new Date(detailRefreshedAt).toLocaleString("fr-FR")}{detailCost ? ` · coût ${detailCost} crédit(s)` : ""}.</p>}
             <p style={{ color: "#47566b", margin: "6px 0" }}>SIREN : {company.siren}</p>
             <p style={{ color: "#47566b", margin: "6px 0" }}>Forme juridique : {company.legalForm ?? "Non renseignée"}</p>
             <p style={{ color: "#47566b", margin: "6px 0" }}>Création : {company.creationDate ?? "Non renseignée"}</p>
