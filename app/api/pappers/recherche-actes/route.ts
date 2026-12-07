@@ -33,7 +33,7 @@ export async function POST(request: Request) {
 
   let body: { siren?: unknown };
   try { body = await request.json(); } catch { return Response.json({ error: "Demande invalide." }, { status: 400 }); }
-  const siren = typeof body.siren === "string" ? body.siren.replace(/\\D/g, "") : "";
+  const siren = typeof body.siren === "string" ? body.siren.replace(/[^0-9]/g, "") : "";
   if (!allowedTestSirens.has(siren)) return Response.json({ error: "Cette recherche est limitée aux deux entreprises du test." }, { status: 403 });
 
   const params = new URLSearchParams({
