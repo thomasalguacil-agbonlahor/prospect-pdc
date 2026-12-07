@@ -141,7 +141,7 @@ export default function Home() {
 
           <div className="page-heading">
             <div><div className="eyebrow">TABLEAU DE BORD <span className="eyebrow-dot" /> OCCITANIE</div><h1>Bonjour Pouya <span className="wave">✳</span></h1><p className="page-subtitle">Suivez les mandats CAC et repérez les prochaines échéances.</p></div>
-            <div className="heading-actions"><button className="button button-secondary"><CalendarDays size={15} /> Cette année <ChevronDown size={14} /></button><button className="button button-primary" onClick={exportCsv}><ArrowDownToLine size={16} /> Exporter</button></div>
+            <div className="heading-actions"><a className="button button-primary" href="/test-pappers"><MapPin size={15} /> Tester Sommières</a><button className="button button-secondary"><CalendarDays size={15} /> Cette année <ChevronDown size={14} /></button><button className="button button-primary" onClick={exportCsv}><ArrowDownToLine size={16} /> Exporter</button></div>
           </div>
 
           <section className="kpi-grid" aria-label="Indicateurs clés">
