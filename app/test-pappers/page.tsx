@@ -2,7 +2,14 @@
 
 import { FormEvent, useState } from "react";
 
-type Company = {
+type ListedCompany = {
+  name: string;
+  siren: string;
+  legalForm: string | null;
+  postalCode: string | null;
+  city: string | null;
+};
+type CompanyDetail = {
   name: string | null;
   siren: string;
   legalForm: string | null;
@@ -11,33 +18,36 @@ type Company = {
   postalCode: string | null;
   auditors: { role: string; name: string | null; appointmentDate: string | null }[];
 };
-
 const inputStyle = { width: "100%", boxSizing: "border-box" as const, padding: "12px 13px", borderRadius: 9, border: "1px solid #ccd5e1", color: "#172033", fontSize: 15, background: "#fff" };
+const buttonStyle = { border: 0, borderRadius: 10, padding: "12px 16px", background: "#1d4f91", color: "#fff", fontWeight: 700, fontSize: 14, cursor: "pointer" };
 
 export default function PappersTestPage() {
-  const [siren, setSiren] = useState("");
   const [accessCode, setAccessCode] = useState("");
-  const [company, setCompany] = useState<Company | null>(null);
-  const [cost, setCost] = useState<string | null>(null);
+  const [companies, setCompanies] = useState<ListedCompany[]>([]);
+  const [company, setCompany] = useState<CompanyDetail | null>(null);
+  const [searchCost, setSearchCost] = useState<string | null>(null);
+  const [detailCost, setDetailCost] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function searchVillage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setLoading(true);
     setError("");
+    setCompanies([]);
     setCompany(null);
-    setCost(null);
+    setSearchCost(null);
+    setDetailCost(null);
     try {
-      const response = await fetch("/api/pappers/entreprise", {
+      const response = await fetch("/api/pappers/recherche-sommieres", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ siren, accessCode }),
+        body: JSON.stringify({ accessCode }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "La recherche a échoué.");
-      setCompany(result.company);
-      setCost(result.requestCost);
+      setCompanies(result.companies ?? []);
+      setSearchCost(result.requestCost ?? null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "La recherche a échoué.");
     } finally {
@@ -45,30 +55,62 @@ export default function PappersTestPage() {
     }
   }
 
+  async function showDetails(siren: string) {
+    setLoading(true);
+    setError("");
+    setCompany(null);
+    setDetailCost(null);
+    try {
+      const response = await fetch("/api/pappers/entreprise", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ siren, accessCode }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "La fiche n’a pas pu être récupérée.");
+      setCompany(result.company);
+      setDetailCost(result.requestCost ?? null);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "La fiche n’a pas pu être récupérée.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <main style={{ minHeight: "100vh", background: "#f4f6fa", padding: "48px 20px", color: "#172033", fontFamily: "Arial, sans-serif" }}>
-      <section style={{ maxWidth: 760, margin: "0 auto" }}>
+      <section style={{ maxWidth: 850, margin: "0 auto" }}>
         <a href="/" style={{ color: "#47617f", fontSize: 14, textDecoration: "none" }}>← Retour au tableau de bord</a>
         <div style={{ background: "#fff", border: "1px solid #e1e7ef", borderRadius: 18, padding: 32, marginTop: 18, boxShadow: "0 12px 36px rgba(20,40,70,.06)" }}>
-          <div style={{ color: "#52749a", fontSize: 12, fontWeight: 700, letterSpacing: ".12em" }}>CONNEXION PAPPERS</div>
-          <h1 style={{ fontSize: 30, margin: "10px 0 8px" }}>Tester une entreprise</h1>
-          <p style={{ color: "#65748b", lineHeight: 1.6, marginTop: 0 }}>Une fiche entreprise coûte généralement 1 crédit. La clé API reste sur le serveur et n’est jamais envoyée au navigateur.</p>
-          <form onSubmit={submit} style={{ display: "grid", gap: 16, marginTop: 24 }}>
+          <div style={{ color: "#52749a", fontSize: 12, fontWeight: 700, letterSpacing: ".12em" }}>TEST LIMITÉ · PAPPERS</div>
+          <h1 style={{ fontSize: 30, margin: "10px 0 8px" }}>Entreprises à Sommières</h1>
+          <p style={{ color: "#65748b", lineHeight: 1.6, marginTop: 0 }}>Recherche par code postal <strong>30250</strong>, sur le siège social, avec un maximum de 5 résultats. Elle peut coûter jusqu’à 0,5 crédit au total. Une fiche détaillée coûte généralement 1 crédit et ne sera chargée que si tu la demandes.</p>
+          <form onSubmit={searchVillage} style={{ display: "grid", gap: 16, marginTop: 24 }}>
             <label style={{ display: "grid", gap: 7, fontSize: 14, fontWeight: 600 }}>
               Code d’accès
               <input type="password" autoComplete="off" required value={accessCode} onChange={(event) => setAccessCode(event.target.value)} placeholder="Code défini dans PAPPERS_ACCESS_CODE sur Vercel" style={inputStyle} />
             </label>
-            <label style={{ display: "grid", gap: 7, fontSize: 14, fontWeight: 600 }}>
-              SIREN de l’entreprise
-              <input inputMode="numeric" required value={siren} onChange={(event) => setSiren(event.target.value)} placeholder="9 chiffres" style={inputStyle} />
-            </label>
-            <button disabled={loading} type="submit" style={{ border: 0, borderRadius: 10, padding: "13px 18px", background: loading ? "#8da2bd" : "#1d4f91", color: "#fff", fontWeight: 700, fontSize: 15, cursor: loading ? "wait" : "pointer" }}>
-              {loading ? "Recherche en cours…" : "Rechercher sur Pappers"}
+            <button disabled={loading} type="submit" style={{ ...buttonStyle, background: loading ? "#8da2bd" : "#1d4f91", cursor: loading ? "wait" : "pointer" }}>
+              {loading ? "Recherche en cours…" : "Rechercher 5 entreprises maximum"}
             </button>
           </form>
           {error && <p role="alert" style={{ marginTop: 20, color: "#a33131", background: "#fff1f0", border: "1px solid #f1c9c6", borderRadius: 10, padding: 14 }}>{error}</p>}
-          {company && <article style={{ marginTop: 24, borderTop: "1px solid #e7ebf1", paddingTop: 22 }}>
-            <div style={{ color: "#56735f", fontSize: 12, fontWeight: 700, letterSpacing: ".1em" }}>RÉSULTAT PAPPERS{cost ? ` · COÛT ${cost} CRÉDIT(S)` : ""}</div>
+          {companies.length > 0 && <section style={{ marginTop: 26, borderTop: "1px solid #e7ebf1", paddingTop: 22 }}>
+            <div style={{ color: "#56735f", fontSize: 12, fontWeight: 700, letterSpacing: ".1em" }}>RÉSULTATS PAPPERS{searchCost ? ` · COÛT ${searchCost} CRÉDIT(S)` : " · 5 RÉSULTATS MAXIMUM"}</div>
+            <h2 style={{ fontSize: 21, margin: "9px 0 14px" }}>{companies.length} entreprise{companies.length > 1 ? "s" : ""} affichée{companies.length > 1 ? "s" : ""}</h2>
+            <div style={{ display: "grid", gap: 10 }}>
+              {companies.map((item) => <article key={item.siren} style={{ display: "flex", gap: 16, justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", padding: 16, border: "1px solid #e1e7ef", borderRadius: 12 }}>
+                <div>
+                  <strong>{item.name}</strong>
+                  <div style={{ color: "#65748b", fontSize: 13, marginTop: 5 }}>SIREN {item.siren}{item.legalForm ? ` · ${item.legalForm}` : ""}{item.city ? ` · ${item.postalCode ?? ""} ${item.city}` : ""}</div>
+                </div>
+                <button disabled={loading} type="button" onClick={() => showDetails(item.siren)} style={{ ...buttonStyle, padding: "10px 13px", background: "#fff", color: "#1d4f91", border: "1px solid #b9c9de" }}>Voir la fiche · 1 crédit</button>
+              </article>)}
+            </div>
+          </section>}
+          {companies.length === 0 && searchCost !== null && <p style={{ marginTop: 20, color: "#65748b" }}>Aucune entreprise trouvée au siège pour ce code postal.</p>}
+          {company && <article style={{ marginTop: 26, borderTop: "1px solid #e7ebf1", paddingTop: 22 }}>
+            <div style={{ color: "#56735f", fontSize: 12, fontWeight: 700, letterSpacing: ".1em" }}>FICHE DÉTAILLÉE{detailCost ? ` · COÛT ${detailCost} CRÉDIT(S)` : ""}</div>
             <h2 style={{ fontSize: 23, margin: "9px 0 14px" }}>{company.name ?? "Entreprise sans dénomination disponible"}</h2>
             <p style={{ color: "#47566b", margin: "6px 0" }}>SIREN : {company.siren}</p>
             <p style={{ color: "#47566b", margin: "6px 0" }}>Forme juridique : {company.legalForm ?? "Non renseignée"}</p>
@@ -80,6 +122,7 @@ export default function PappersTestPage() {
             </ul> : <p style={{ color: "#65748b" }}>Aucun CAC n’a été identifié dans les représentants renvoyés. Sa nomination ou sa date peut apparaître dans un acte déposé ; la fiche seule ne suffit pas toujours.</p>}
             <p style={{ fontSize: 12, color: "#7b8797", marginTop: 18 }}>Source : Pappers. Vérifier la date et la durée du mandat dans l’acte officiel avant de prospecter.</p>
           </article>}
+          <p style={{ fontSize: 12, color: "#7b8797", marginTop: 26 }}>La clé Pappers et le code d’accès sont utilisés uniquement côté serveur. Aucun document n’est téléchargé pendant ce test.</p>
         </div>
       </section>
     </main>
