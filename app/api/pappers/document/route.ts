@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
+import { isValidTestTicket } from "../access";
 
 type RecordValue = Record<string, unknown>;
-const allowedTestSirens = new Set(["907749501", "992306415"]);
 
 function findToken(value: unknown, token: string): boolean {
   if (Array.isArray(value)) return value.some((entry) => findToken(entry, token));
@@ -18,8 +18,9 @@ export async function GET(request: NextRequest) {
 
   const siren = request.nextUrl.searchParams.get("siren")?.replace(/\\D/g, "") ?? "";
   const token = request.nextUrl.searchParams.get("token") ?? "";
-  if (!allowedTestSirens.has(siren) || token.length < 8 || token.length > 500) {
-    return Response.json({ error: "Acte non autorisé dans le test Sommières." }, { status: 400 });
+  const ticket = request.nextUrl.searchParams.get("ticket") ?? "";
+  if (!/^\\d{9}$/.test(siren) || !isValidTestTicket(siren, ticket, apiKey) || token.length < 8 || token.length > 500) {
+    return Response.json({ error: "Acte non autorisé dans le test Montpellier." }, { status: 400 });
   }
 
   try {
