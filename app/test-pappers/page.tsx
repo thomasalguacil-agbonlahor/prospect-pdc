@@ -90,6 +90,9 @@ export default function PappersTestPage() {
     setError("");
     setCompany(null);
     setDetailCost(null);
+    setMatchingDocuments([]);
+    setDocumentSearchCost(null);
+    setDocumentSearchDone(false);
     try {
       const response = await fetch("/api/pappers/entreprise", {
         method: "POST",
