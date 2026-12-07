@@ -211,6 +211,7 @@ export default function Home() {
     setRequestCost(null);
     setLastUpdated(null);
     setCacFilter("all");
+    setPriorityFilter("all");
     setSearch("");
     setError("");
   }
@@ -306,7 +307,7 @@ export default function Home() {
               <div className="activity-footer"><span>Présence indiquée dans Pappers ; mandat actif et échéance à confirmer dans un acte.</span></div>
             </article>
             <article className="panel activity-panel">
-              <div className="panel-heading"><div><h2>À vérifier</h2><p>Fiches non consultées, ou acte à consulter</p></div><span className="attention-count">{companiesToCheck.length.toString().padStart(2, "0")}</span></div>
+              <div className="panel-heading"><div><h2>CAC absent / à vérifier</h2><p>Fiche non consultée, ou CAC non trouvé dans Pappers</p></div><span className="attention-count">{companiesToCheck.length.toString().padStart(2, "0")}</span></div>
               <div className="attention-list">
                 {companiesToCheck.map((item) => {
                   const detail = details[item.siren];
