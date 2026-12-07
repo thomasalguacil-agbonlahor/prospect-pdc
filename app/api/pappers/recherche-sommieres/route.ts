@@ -1,22 +1,9 @@
-import { timingSafeEqual } from "node:crypto";
-
 type RecordValue = Record<string, unknown>;
 const stringValue = (value: unknown) => typeof value === "string" ? value : null;
 
-export async function POST(request: Request) {
+export async function POST() {
   const apiKey = process.env.PAPPERS_API_KEY;
-  const expectedCode = process.env.PAPPERS_ACCESS_CODE;
   if (!apiKey) return Response.json({ error: "Clé Pappers absente de la configuration Vercel." }, { status: 503 });
-  if (!expectedCode) return Response.json({ error: "Ajoute PAPPERS_ACCESS_CODE dans Vercel, puis redéploie." }, { status: 503 });
-
-  let body: { accessCode?: unknown };
-  try { body = await request.json(); } catch { return Response.json({ error: "Demande invalide." }, { status: 400 }); }
-  const supplied = typeof body.accessCode === "string" ? Buffer.from(body.accessCode) : Buffer.alloc(0);
-  const expected = Buffer.from(expectedCode);
-  if (!supplied.length || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
-    return Response.json({ error: "Code d’accès incorrect." }, { status: 401 });
-  }
-
   let upstream: Response;
   try {
     const params = new URLSearchParams({
@@ -28,7 +15,7 @@ export async function POST(request: Request) {
     });
     upstream = await fetch(`https://api.pappers.fr/v2/recherche?${params}`, {
       headers: { "api-key": apiKey, Accept: "application/json" },
-      cache: "no-store",
+      next: { revalidate: 21600 },
     });
   } catch {
     return Response.json({ error: "Pappers est momentanément inaccessible." }, { status: 502 });
