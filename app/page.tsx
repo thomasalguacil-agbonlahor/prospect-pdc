@@ -92,7 +92,7 @@ export default function Home() {
     const headings = ["Entreprise", "SIREN", "Département", "Ville", "CAC titulaire", "Date de nomination", "Échéance estimée", "Statut", "Source"];
     const rows = filtered.map((item) => [item.company, item.siren, item.department, item.city, item.cac, item.appointment, item.endDate, item.status, item.source]);
     const csv = [headings, ...rows].map((row) => row.map((field) => `"${String(field).replaceAll('"', '""')}"`).join(";")).join("\n");
-    const blob = new Blob(["\\uFEFF", csv], { type: "text/csv;charset=utf-8;" });
+    const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
