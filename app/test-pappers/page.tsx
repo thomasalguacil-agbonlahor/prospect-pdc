@@ -17,6 +17,7 @@ type CompanyDetail = {
   city: string | null;
   postalCode: string | null;
   auditors: { role: string; name: string | null; appointmentDate: string | null }[];
+  acts: { title: string; date: string | null; token: string | null }[];
 };
 const inputStyle = { width: "100%", boxSizing: "border-box" as const, padding: "12px 13px", borderRadius: 9, border: "1px solid #ccd5e1", color: "#172033", fontSize: 15, background: "#fff" };
 const buttonStyle = { border: 0, borderRadius: 10, padding: "12px 16px", background: "#1d4f91", color: "#fff", fontWeight: 700, fontSize: 14, cursor: "pointer" };
@@ -114,7 +115,13 @@ export default function PappersTestPage() {
             {company.auditors.length ? <ul style={{ paddingLeft: 21, color: "#47566b", lineHeight: 1.7 }}>
               {company.auditors.map((auditor, index) => <li key={index}>{auditor.role}{auditor.name ? ` — ${auditor.name}` : ""}{auditor.appointmentDate ? ` · date indiquée : ${auditor.appointmentDate}` : " · date de nomination non fournie dans ce champ"}</li>)}
             </ul> : <p style={{ color: "#65748b" }}>Aucun CAC n’a été identifié dans les représentants renvoyés. Sa nomination ou sa date peut apparaître dans un acte déposé ; la fiche seule ne suffit pas toujours.</p>}
-            <p style={{ fontSize: 12, color: "#7b8797", marginTop: 18 }}>Source : Pappers. Vérifier la date et la durée du mandat dans l’acte officiel avant de prospecter.</p>
+            <h3 style={{ fontSize: 17, margin: "24px 0 10px" }}>Actes déposés par l’entreprise</h3>
+            {company.acts.length ? <ul style={{ paddingLeft: 21, color: "#47566b", lineHeight: 1.8 }}>
+              {company.acts.map((act, index) => <li key={`${act.token ?? act.title}-${index}`}>
+                {act.title}{act.date ? ` · déposé le ${act.date}` : ""}{act.token ? <> · <a href={`/api/pappers/document?siren=${encodeURIComponent(company.siren)}&token=${encodeURIComponent(act.token)}`} target="_blank" rel="noreferrer" style={{ color: "#1d4f91", fontWeight: 700 }}>Ouvrir le PDF · jusqu’à 3 crédits</a></> : ""}
+              </li>)}
+            </ul> : <p style={{ color: "#65748b" }}>Aucun acte transmis dans la fiche Pappers.</p>}
+            <p style={{ fontSize: 12, color: "#7b8797", marginTop: 18 }}>Source : Pappers. L’acte officiel permet de vérifier le titulaire et la date du mandat.</p>
           </article>}
           <p style={{ fontSize: 12, color: "#7b8797", marginTop: 26 }}>La recherche est limitée à 5 résultats. Les détails sont chargés uniquement à ta demande. Aucun document n’est téléchargé pendant ce test.</p>
         </div>
